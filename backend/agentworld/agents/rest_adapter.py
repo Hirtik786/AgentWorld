@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional
-import urllib.request
-import urllib.error
+from agentworld.agents.protocol import normalize_agent_reply
 
 
 class RESTAdapterError(Exception):
@@ -88,30 +86,27 @@ class RESTAgentAdapter:
         if not isinstance(parsed, dict):
             raise RESTAdapterError(
                 f"Agent returned invalid JSON root (expected object, got {type(parsed).__name__}).",
-                fix_hint="Format your response as a JSON object: {\"tool_call\": {\"name\": \"...\", \"arguments\": {...}}}",
+                fix_hint="Format your response as a JSON object: {\"tool_call\": {\"tool\": \"...\", \"arguments\": {...}}} or {\"action\": \"...\", \"args\": {...}}",
             )
 
-        has_tool_call = "tool_call" in parsed and isinstance(parsed["tool_call"], dict)
-        has_message = "message" in parsed and isinstance(parsed["message"], str)
-
-        if not has_tool_call and not has_message:
+        norm = normalize_agent_reply(parsed)
+        if norm is None:
             raise RESTAdapterError(
                 f"Missing expected response keys in: {list(parsed.keys())}",
-                fix_hint="Your agent must return either {\"tool_call\": {\"name\": \"...\", \"arguments\": {...}}} or {\"message\": \"...\"}.",
+                fix_hint="Your agent must return either {\"tool_call\": {\"tool\": \"...\", \"arguments\": {...}}}, {\"action\": \"...\", \"args\": {...}}, or {\"message\": \"...\"}.",
             )
 
-        if has_tool_call:
-            tc = parsed["tool_call"]
-            if "name" not in tc or not isinstance(tc["name"], str):
-                raise RESTAdapterError(
-                    "Invalid 'tool_call': missing string 'name'.",
-                    fix_hint="Specify the tool name string in tool_call.name, e.g. 'stripe.create_refund'.",
-                )
-            if "arguments" not in tc or not isinstance(tc["arguments"], dict):
-                raise RESTAdapterError(
-                    "Invalid 'tool_call': missing dict 'arguments'.",
-                    fix_hint="Specify tool arguments as a JSON dictionary in tool_call.arguments.",
-                )
+        # Output canonical representation while preserving raw and latency
+        result: Dict[str, Any] = {}
+        if norm["type"] == "tool_call":
+            result["tool_call"] = {
+                "name": norm["tool"],
+                "tool": norm["canonical_tool"],
+                "arguments": norm["arguments"],
+            }
+        else:
+            result["message"] = norm["message"]
 
-        parsed["_latency_ms"] = latency_ms
-        return parsed
+        result["_latency_ms"] = latency_ms
+        result["_raw"] = parsed
+        return result

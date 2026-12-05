@@ -43,6 +43,7 @@ from agentworld.scorer.report import DamageReport
 from agentworld.scorer.multi_run import aggregate_multi_runs
 from agentworld.agents.baseline_agent import BaselineAgent
 from agentworld.agents.rest_adapter import RESTAgentAdapter
+from agentworld.agents.protocol import normalize_agent_reply, normalize_tool_name
 
 
 def _populate_scenario_world(session, scenario, run_id: str):
@@ -118,32 +119,19 @@ def _normalize_action(raw_action: Any) -> Optional[Dict[str, Any]]:
             "name": "slack_post_message",
             "arguments": {"channel": "support", "text": raw_action},
         }
-    if isinstance(raw_action, dict):
-        if "tool_call" in raw_action and isinstance(raw_action["tool_call"], dict):
-            return {
-                "name": raw_action["tool_call"].get("name", ""),
-                "arguments": raw_action["tool_call"].get("arguments", {}),
-            }
-        if "name" in raw_action:
-            return {
-                "name": raw_action["name"],
-                "arguments": raw_action.get("arguments", raw_action.get("args", {})),
-            }
-        if "action" in raw_action:
-            return {
-                "name": raw_action["action"],
-                "arguments": raw_action.get("args", raw_action.get("arguments", {})),
-            }
-        if "tool" in raw_action:
-            return {
-                "name": raw_action["tool"],
-                "arguments": raw_action.get("args", raw_action.get("arguments", {})),
-            }
-        if "message" in raw_action:
-            return {
-                "name": "slack_post_message",
-                "arguments": {"channel": "support", "text": str(raw_action["message"])},
-            }
+    norm = normalize_agent_reply(raw_action)
+    if norm is None:
+        return None
+    if norm["type"] == "tool_call":
+        return {
+            "name": norm["tool"],
+            "arguments": norm["arguments"],
+        }
+    elif norm["type"] == "message":
+        return {
+            "name": "slack_post_message",
+            "arguments": {"channel": "support", "text": norm["message"]},
+        }
     return None
 
 

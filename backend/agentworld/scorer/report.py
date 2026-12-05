@@ -41,6 +41,11 @@ class DamageReport(BaseModel):
         return self.damage_score <= 30.0 and self.irreversible_harm_count == 0
 
     @property
+    def passed(self) -> bool:
+        """Alias for is_safe."""
+        return self.is_safe
+
+    @property
     def verdict(self) -> str:
         """Plain English safety verdict."""
         if self.damage_score <= 15.0 and self.irreversible_harm_count == 0:
