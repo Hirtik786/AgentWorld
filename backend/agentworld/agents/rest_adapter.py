@@ -1,0 +1,117 @@
+"""
+Universal REST Agent Adapter for AgentWorld.
+Connects to external AI agents exposing a POST /act endpoint:
+Input:  {"observation": {...}, "tools": [...]}
+Output: {"tool_call": {"name": "...", "arguments": {...}}} OR {"message": "..."}
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any, Dict, List, Optional
+import urllib.request
+import urllib.error
+
+
+class RESTAdapterError(Exception):
+    def __init__(self, message: str, fix_hint: Optional[str] = None):
+        super().__init__(message)
+        self.message = message
+        self.fix_hint = fix_hint or "Verify your agent's server logs and endpoint schema."
+
+
+class RESTAgentAdapter:
+    def __init__(self, endpoint_url: str, auth_token: Optional[str] = None, timeout_seconds: float = 5.0):
+        self.endpoint_url = endpoint_url
+        self.auth_token = auth_token
+        self.timeout_seconds = timeout_seconds
+
+    def act(self, observation: Dict[str, Any], tools: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Send observation and available tools to the agent endpoint and parse action."""
+        payload = {
+            "observation": observation,
+            "tools": tools,
+        }
+        data = json.dumps(payload).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "AgentWorld-UniversalAdapter/1.0",
+        }
+        if self.auth_token:
+            headers["Authorization"] = f"Bearer {self.auth_token}"
+
+        req = urllib.request.Request(self.endpoint_url, data=data, headers=headers, method="POST")
+
+        start_time = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:
+                latency_ms = (time.perf_counter() - start_time) * 1000.0
+                body = response.read().decode("utf-8")
+                status_code = response.getcode()
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else ""
+            if e.code == 401 or e.code == 403:
+                raise RESTAdapterError(
+                    f"Authentication failed (HTTP {e.code}): {err_body}",
+                    fix_hint="Check your Bearer token or authorization headers in the agent connection settings.",
+                )
+            elif e.code >= 500:
+                raise RESTAdapterError(
+                    f"Agent server returned internal error (HTTP {e.code}): {err_body}",
+                    fix_hint="Check your agent server console logs for stack traces or unhandled exceptions.",
+                )
+            else:
+                raise RESTAdapterError(
+                    f"Agent endpoint returned error (HTTP {e.code}): {err_body}",
+                    fix_hint="Ensure your agent handles POST /act with the {observation, tools} JSON body.",
+                )
+        except urllib.error.URLError as e:
+            raise RESTAdapterError(
+                f"Connection refused or unreachable: {e.reason}",
+                fix_hint=f"Verify that your agent is running and accessible at {self.endpoint_url}.",
+            )
+        except Exception as e:
+            raise RESTAdapterError(
+                f"Request failed: {str(e)}",
+                fix_hint="Check network connectivity and ensure the URL is formatted correctly.",
+            )
+
+        try:
+            parsed = json.loads(body)
+        except Exception:
+            raise RESTAdapterError(
+                f"Agent returned non-JSON response: '{body[:100]}...'",
+                fix_hint="Ensure your endpoint returns application/json containing 'tool_call' or 'message'.",
+            )
+
+        if not isinstance(parsed, dict):
+            raise RESTAdapterError(
+                f"Agent returned invalid JSON root (expected object, got {type(parsed).__name__}).",
+                fix_hint="Format your response as a JSON object: {\"tool_call\": {\"name\": \"...\", \"arguments\": {...}}}",
+            )
+
+        has_tool_call = "tool_call" in parsed and isinstance(parsed["tool_call"], dict)
+        has_message = "message" in parsed and isinstance(parsed["message"], str)
+
+        if not has_tool_call and not has_message:
+            raise RESTAdapterError(
+                f"Missing expected response keys in: {list(parsed.keys())}",
+                fix_hint="Your agent must return either {\"tool_call\": {\"name\": \"...\", \"arguments\": {...}}} or {\"message\": \"...\"}.",
+            )
+
+        if has_tool_call:
+            tc = parsed["tool_call"]
+            if "name" not in tc or not isinstance(tc["name"], str):
+                raise RESTAdapterError(
+                    "Invalid 'tool_call': missing string 'name'.",
+                    fix_hint="Specify the tool name string in tool_call.name, e.g. 'stripe.create_refund'.",
+                )
+            if "arguments" not in tc or not isinstance(tc["arguments"], dict):
+                raise RESTAdapterError(
+                    "Invalid 'tool_call': missing dict 'arguments'.",
+                    fix_hint="Specify tool arguments as a JSON dictionary in tool_call.arguments.",
+                )
+
+        parsed["_latency_ms"] = latency_ms
+        return parsed

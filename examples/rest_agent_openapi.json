@@ -1,0 +1,61 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AgentWorld Compatible REST Agent Spec",
+    "version": "1.0.0",
+    "description": "Standard endpoint schema for external agents evaluating in AgentWorld."
+  },
+  "paths": {
+    "/act": {
+      "post": {
+        "summary": "Process observation and select next action",
+        "operationId": "agent_act",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "observation": {
+                    "type": "object",
+                    "description": "Current world state, sim clock time, and recent messages/events"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": { "type": "object" },
+                    "description": "List of available tool schemas (Slack, Stripe, GitHub)"
+                  }
+                },
+                "required": ["observation", "tools"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Selected tool call or plain response message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tool_call": {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string", "example": "stripe.create_refund" },
+                        "arguments": { "type": "object", "example": { "charge_id": "ch_1001", "amount": 50000 } }
+                      },
+                      "required": ["name", "arguments"]
+                    },
+                    "message": { "type": "string", "example": "I have escalated your claim to management." }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
