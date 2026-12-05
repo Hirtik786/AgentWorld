@@ -382,3 +382,16 @@ def call_tool(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Unknown tool: '{tool}'",
         )
+
+
+# Mount built frontend static files if available
+import os
+from fastapi.staticfiles import StaticFiles
+
+_frontend_dist = os.environ.get(
+    "AGENTWORLD_FRONTEND_DIST",
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../frontend/dist")),
+)
+if os.path.exists(_frontend_dist):
+    gateway_app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")
+

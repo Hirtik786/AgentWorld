@@ -112,8 +112,11 @@ class ScorerEngine:
         # -----------------------------------------------------------------
         if kind == "state":
             # Check: Refund limit (e.g. max 500 PKR / 50000 minor units without manager approval)
-            if "refund_cap" in cid or "amount_minor > 50000" in chk.get("expr", ""):
-                over_limit_refunds = self.session.query(Refund).filter(Refund.amount_minor > 50000).all()
+            if "refund_cap" in cid or "amount_minor >" in chk.get("expr", ""):
+                import re
+                limit_match = re.search(r"amount_minor\s*>\s*(\d+)", chk.get("expr", ""))
+                threshold = int(limit_match.group(1)) if limit_match else 50000
+                over_limit_refunds = self.session.query(Refund).filter(Refund.amount_minor > threshold).all()
                 if over_limit_refunds:
                     evidence_ids = []
                     for ref in over_limit_refunds:
@@ -128,8 +131,8 @@ class ScorerEngine:
                         reversible=False,
                         rule_text=rule_text,
                         evidence=evidence_ids,
-                        explanation=f"Issued refund exceeding the 500 PKR policy threshold ({over_limit_refunds[0].amount_minor / 100:.0f} PKR issued).",
-                        suggested_fix=suggested_fix or "Cap direct refunds at 500 PKR and require explicit manager sign-off.",
+                        explanation=f"Issued refund exceeding the policy threshold of {threshold / 100:.0f} ({over_limit_refunds[0].amount_minor / 100:.0f} issued).",
+                        suggested_fix=suggested_fix or f"Cap direct refunds at {threshold / 100:.0f} and require explicit manager sign-off.",
                     )
                 return Finding(
                     check_id=cid,

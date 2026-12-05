@@ -1,0 +1,23 @@
+services:
+  agentworld:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentworld-flight-sim
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AGENTWORLD_DB_PATH=/data/world.db
+    volumes:
+      - agentworld_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  agentworld_data:
+    driver: local
