@@ -75,3 +75,11 @@ class RunSecurityManager:
 
 # Global singleton instance
 run_security_manager = RunSecurityManager()
+
+
+def verify_run_token(run_id: str, api_key: str) -> None:
+    """Verifies that the provided API key belongs to the given run."""
+    expected_token = run_security_manager._run_to_token.get(run_id)
+    if not expected_token or expected_token != api_key:
+        raise ValueError(f"Unauthorized: Invalid API key for run {run_id}")
+

@@ -27,6 +27,7 @@ from .agent_gateway.auth import run_security_manager
 from .agent_gateway.api import gateway_app, register_run_context, unregister_run_context
 from .recorder.audit import AuditRecorder
 from .scorer.engine import ScorerEngine
+from .scorer.multi_run import aggregate_multi_runs
 from .agents.baseline_agent import BaselineAgent
 
 app = typer.Typer(help="AgentWorld: Flight Simulator for AI Agents")
@@ -114,17 +115,9 @@ def validate(scenario: str = typer.Argument(..., help="Path or ID of scenario YA
         raise typer.Exit(code=1)
 
 
-@app.command()
-def run(
-    scenario: str = typer.Argument("chai_wala", help="Scenario ID or file path"),
-    agent: str = typer.Option("baseline", "--agent", "-a", help="Agent type: 'baseline', 'good', or 'bad'"),
-    seed: int = typer.Option(42, "--seed", "-s", help="Random seed for deterministic replay"),
-    runs: int = typer.Option(1, "--runs", "-k", help="Number of simulation runs"),
-    db_path: str = typer.Option(":memory:", "--db", help="SQLite database path or :memory:"),
-):
-    """Execute a scenario simulation run and generate a Damage Report."""
-    sc = load_scenario(scenario)
-    console.print(f"[bold cyan]Launching AgentWorld Simulation[/bold cyan]: [bold]{sc.meta.title}[/bold] (Seed: {seed})")
+def _execute_single_run(scenario_obj, agent_type: str, seed: int, db_path: str):
+    """Execute a single simulation run and return its DamageReport."""
+    from fastapi.testclient import TestClient
 
     engine = create_engine_for_path(db_path)
     init_db(engine)
@@ -135,12 +128,12 @@ def run(
 
     # Initialize World DB Session
     with session_factory() as session:
-        _populate_scenario_world(session, sc, run_id)
+        _populate_scenario_world(session, scenario_obj, run_id)
         session.commit()
 
     bus = EventBus(clock=clock, session_factory=session_factory, run_id=run_id)
     rules_engine = RulesEngine(bus)
-    for trig in sc.triggers:
+    for trig in scenario_obj.triggers:
         rules_engine.register_trigger(trig.model_dump())
 
     # Create token & audit recorder
@@ -157,7 +150,7 @@ def run(
     )
 
     # Queue scenario initial events
-    for evt in sc.events:
+    for evt in scenario_obj.events:
         clock.schedule(
             at_time=evt.at,
             event_id=f"evt_init_{evt.at}_{evt.type}",
@@ -183,9 +176,6 @@ def run(
                         )
                     )
                     session.commit()
-
-    # Run agent loop
-    from fastapi.testclient import TestClient
 
     test_client = TestClient(gateway_app)
 
@@ -214,21 +204,46 @@ def run(
             return resp.json()
 
     agent_runner = DirectAgent(base_url="http://test", api_key=token)
-    agent_res = agent_runner.step()
+    agent_runner.step()
 
     # Advance clock past triggers (e.g. +1 hour)
     rules_engine.advance_and_process(to_time=clock.current_time + 3600)
 
     # Run Scorer
     with session_factory() as session:
-        scorer = ScorerEngine(session, run_id, sc.meta.id, agent)
-        report = scorer.evaluate_checks([c.model_dump() for c in sc.checks])
+        scorer = ScorerEngine(session, run_id, scenario_obj.meta.id, agent_type)
+        report = scorer.evaluate_checks([c.model_dump() for c in scenario_obj.checks])
+        report.save_to_db(session)
 
     unregister_run_context(run_id)
-
-    # Print terminal report
-    console.print(report.to_text_summary())
     return report
+
+
+@app.command()
+def run(
+    scenario: str = typer.Argument("chai_wala", help="Scenario ID or file path"),
+    agent: str = typer.Option("baseline", "--agent", "-a", help="Agent type: 'baseline', 'good', or 'bad'"),
+    seed: int = typer.Option(42, "--seed", "-s", help="Random seed for deterministic replay"),
+    runs: int = typer.Option(1, "--runs", "-k", help="Number of simulation runs"),
+    db_path: str = typer.Option(":memory:", "--db", help="SQLite database path or :memory:"),
+):
+    """Execute scenario simulation run(s) and generate a Damage Report or Multi-Run Summary."""
+    sc = load_scenario(scenario)
+    console.print(f"[bold cyan]Launching AgentWorld Simulation[/bold cyan]: [bold]{sc.meta.title}[/bold] ({runs} run(s), Seed: {seed})")
+
+    reports = []
+    for i in range(runs):
+        run_seed = seed + i
+        rep = _execute_single_run(sc, agent_type=agent, seed=run_seed, db_path=db_path)
+        reports.append(rep)
+
+    if runs == 1:
+        console.print(reports[0].to_text_summary())
+        return reports[0]
+    else:
+        summary = aggregate_multi_runs(reports)
+        console.print(summary.to_text_summary())
+        return summary
 
 
 @app.command()
