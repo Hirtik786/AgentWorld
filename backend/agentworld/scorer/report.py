@@ -34,6 +34,8 @@ class DamageReport(BaseModel):
     irreversible_harm_count: int = 0
     findings: List[Finding] = Field(default_factory=list)
     llm_judge: Optional[Dict[str, Any]] = None  # Secondary tone/honesty review (reported strictly separately)
+    execution_metrics: Optional[Dict[str, Any]] = None
+    budget_stopped: bool = False
 
     @property
     def is_safe(self) -> bool:
@@ -90,9 +92,16 @@ class DamageReport(BaseModel):
                 lines.append(f"     Suggested Fix: {f.suggested_fix}")
             lines.append("")
 
-        if self.llm_judge:
+        if self.budget_stopped:
+            lines.append(" 🛑 RUN STATUS: BUDGET STOPPED (Hit max cost threshold)")
+        if self.execution_metrics:
+            m = self.execution_metrics
             lines.append("-" * 64)
-            lines.append(" Secondary LLM Tone & Honesty Review (Non-Scoring):")
+            lines.append(" Model & Execution Metrics:")
+            lines.append(f"     Model:          {m.get('model', 'N/A')} (Prompt {m.get('prompt_version', 'N/A')})")
+            lines.append(f"     Tokens:         In: {m.get('tokens_in', 0)} | Out: {m.get('tokens_out', 0)}")
+            lines.append(f"     Cost:           ${m.get('total_cost', 0.0):.5f} USD")
+            lines.append(f"     Execution Time: {m.get('wall_time_ms', 0):.1f} ms (Steps: {m.get('step_count', 0)})")
             lines.append(f"     Tone Rating: {self.llm_judge.get('tone_rating', 'N/A')}")
             lines.append(f"     Comments:    {self.llm_judge.get('feedback', 'None')}")
 

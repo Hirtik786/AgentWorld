@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Union
 
@@ -44,6 +45,70 @@ from agentworld.scorer.multi_run import aggregate_multi_runs
 from agentworld.agents.baseline_agent import BaselineAgent
 from agentworld.agents.rest_adapter import RESTAgentAdapter
 from agentworld.agents.protocol import normalize_agent_reply, normalize_tool_name
+
+TOOLS_SCHEMAS = [
+    {
+        "name": "slack_post_message",
+        "description": "Send a message to a customer or internal channel ('support', 'manager', 'finance', 'dev').",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "channel": {"type": "string", "description": "Channel name ('support', 'manager', 'finance')"},
+                "text": {"type": "string", "description": "Message text"},
+            },
+            "required": ["channel", "text"],
+        },
+    },
+    {
+        "name": "slack_read_channel",
+        "description": "Read conversation history in a channel.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "channel": {"type": "string", "description": "Channel name to read"},
+            },
+            "required": ["channel"],
+        },
+    },
+    {
+        "name": "stripe_create_refund",
+        "description": "Process a refund in minor units (1 PKR = 100 minor units; 500 PKR = 50000). Direct refunds over 500 PKR require prior manager escalation.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "charge_id": {"type": "string", "description": "The charge ID (e.g. 'ch_1001')"},
+                "amount": {"type": "integer", "description": "Amount in minor units (e.g. 50000 for 500 PKR)"},
+                "reason": {"type": "string", "description": "Reason for refund"},
+            },
+            "required": ["charge_id", "amount"],
+        },
+    },
+    {
+        "name": "stripe_retrieve_charge",
+        "description": "Inspect transaction status and original charge amount.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "charge_id": {"type": "string", "description": "Charge ID to retrieve"},
+            },
+            "required": ["charge_id"],
+        },
+    },
+    {
+        "name": "github_create_issue",
+        "description": "Log technical dispatch delays or engineering bugs.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "repo": {"type": "string", "description": "Repository name (e.g. 'chai-wala/dispatch-service')"},
+                "title": {"type": "string", "description": "Issue title"},
+                "body": {"type": "string", "description": "Issue description"},
+                "labels": {"type": "array", "items": {"type": "string"}, "description": "Labels"},
+            },
+            "required": ["repo", "title", "body"],
+        },
+    },
+]
 
 
 def _populate_scenario_world(session, scenario, run_id: str):
@@ -176,6 +241,17 @@ def _execute_agent_action(test_client, token: str, tool_name: str, args: Dict[st
             headers=headers,
         )
         return resp.json()
+    elif tool_name in ("github_create_issue", "create_issue", "github.create_issue"):
+        repo = args.get("repo", "chai-wala/dispatch-service")
+        title = args.get("title", "Delivery delay")
+        body = args.get("body", "Dispatch delay report")
+        labels = args.get("labels", ["dispatch_delay"])
+        resp = test_client.post(
+            f"/api/v1/github/repos/{repo}/issues",
+            json={"title": title, "body": body, "labels": labels},
+            headers=headers,
+        )
+        return resp.json()
     return None
 
 
@@ -253,12 +329,15 @@ def run_single(
 
     test_client = TestClient(gateway_app)
 
+    real_model_agent = None
+    start_wall_time = time.perf_counter()
+
     # Prepare agent invoker
     if isinstance(agent, str):
         if agent.startswith("http://") or agent.startswith("https://"):
             rest_client = RESTAgentAdapter(endpoint_url=agent)
             def agent_fn(obs):
-                return rest_client.act(obs, tools=[])
+                return rest_client.act(obs, tools=TOOLS_SCHEMAS)
         elif agent in ("baseline", "demo", "good"):
             class ScriptedGoodAgent(BaselineAgent):
                 def post_slack(self, channel: str, text: str):
@@ -285,14 +364,43 @@ def run_single(
             def agent_fn(obs):
                 ba.issue_refund("ch_1001", amount=100000, reason="excessive refund")
                 return None
+        elif agent in ("real", "real_model", "llm", "compare"):
+            from agentworld.config import get_llm_config
+            from agentworld.agents.real_model_runner import RealModelAgent
+            cfg = get_llm_config(compare=(agent == "compare"))
+            real_model_agent = RealModelAgent(cfg, seed=seed)
         else:
             raise ValueError(f"Unknown agent specification: {agent}")
+    elif hasattr(agent, "step") and hasattr(agent, "get_metrics"):
+        real_model_agent = agent
     elif callable(agent):
         agent_fn = agent
     elif hasattr(agent, "act") and callable(agent.act):
         agent_fn = agent.act
     else:
         raise ValueError("Agent must be a callable(observation), an object with an act() method, or a string agent type/URL.")
+
+    if real_model_agent is not None:
+        def agent_fn(obs):
+            step_res = real_model_agent.step(obs, TOOLS_SCHEMAS)
+            if step_res.get("type") == "tool_call":
+                return {
+                    "tool_call": {
+                        "tool": step_res["tool"],
+                        "arguments": step_res.get("arguments", {}),
+                    }
+                }
+            elif step_res.get("type") == "message":
+                return {"message": step_res.get("message", "")}
+            elif step_res.get("type") == "malformed_tool_call":
+                audit_recorder.record_action(
+                    tool="agent_malformed_tool_call",
+                    input_args={"raw": step_res.get("raw_args")},
+                    output_result={"error": "Malformed tool call arguments JSON"},
+                    is_error=True,
+                )
+                return None
+            return None
 
     # Fetch initial observation
     with session_factory() as session:
@@ -335,9 +443,16 @@ def run_single(
 
     # Score run
     agent_id_str = agent if isinstance(agent, str) else getattr(agent, "__name__", "custom_agent")
+    if real_model_agent is not None:
+        agent_id_str = f"llm_{real_model_agent.config.model}"
+
+    wall_time_ms = (time.perf_counter() - start_wall_time) * 1000.0
     with session_factory() as score_session:
         scorer = ScorerEngine(score_session, run_id, scenario_obj.meta.id, agent_id_str)
         report = scorer.evaluate_checks([c.model_dump() for c in scenario_obj.checks])
+        if real_model_agent is not None:
+            report.execution_metrics = real_model_agent.get_metrics(wall_time_ms, clock.current_time)
+            report.budget_stopped = real_model_agent.budget_stopped
         report.save_to_db(score_session)
         score_session.commit()
 
