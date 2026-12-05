@@ -11,8 +11,9 @@ build/
 *.sqlite3
 *.db
 .env
-*.env
-.env.*
+.env.local
+.env.*.local
+!.env.example
 node_modules/
 frontend/dist/
 frontend/.vite/
