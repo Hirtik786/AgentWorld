@@ -9,6 +9,7 @@ import { GitHubStation } from './GitHubStation';
 import { CustomerDoor } from './CustomerDoor';
 import { ManagerOffice } from './ManagerOffice';
 import { ConsequenceBeam } from './ConsequenceBeam';
+import { DelayedHourglass } from './DelayedHourglass';
 import { useSimulationStore } from '../../store/simulationStore';
 import { StationType } from '../../types/simulation';
 
@@ -47,6 +48,19 @@ const CameraDirector: React.FC = () => {
 
 export const OfficeScene: React.FC = () => {
   const activeStation = useSimulationStore((s) => s.activeStation);
+  const currentTime = useSimulationStore((s) => s.currentTime);
+
+  // Compute Day / Night cycle based on simulated clock seconds
+  // 1 full simulated day = 86400 seconds (or cycles through day arc)
+  const timeOfDayCycle = (currentTime % 86400) / 86400; // 0.0 to 1.0
+  const sunAngle = timeOfDayCycle * Math.PI * 2;
+  const sunX = Math.cos(sunAngle) * 15;
+  const sunY = Math.max(2, Math.sin(sunAngle) * 16);
+  const sunZ = Math.sin(sunAngle) * 8;
+  const isNight = Math.sin(sunAngle) < 0.2;
+  const ambientIntensity = isNight ? 0.35 : 0.75;
+  const skyColor = isNight ? '#050811' : '#0b1329';
+
 
   return (
     <div className="w-full h-full relative">
@@ -56,16 +70,17 @@ export const OfficeScene: React.FC = () => {
         gl={{ antialias: true, alpha: false }}
         className="w-full h-full bg-slate-950"
       >
-        <color attach="background" args={['#090d16']} />
-        <ambientLight intensity={0.7} />
+        <color attach="background" args={[skyColor]} />
+        <ambientLight intensity={ambientIntensity} />
         <directionalLight
-          position={[10, 15, 8]}
-          intensity={1.2}
+          position={[sunX, sunY, sunZ]}
+          intensity={isNight ? 0.4 : 1.3}
           castShadow
+          color={isNight ? '#93c5fd' : '#fef08a'}
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
-        <pointLight position={[0, 4, 0]} intensity={0.8} color="#38bdf8" />
+        <pointLight position={[0, 4, 0]} intensity={isNight ? 1.2 : 0.8} color="#38bdf8" />
 
         {/* Floor Grid & Ground Plane */}
         <Grid
@@ -92,6 +107,22 @@ export const OfficeScene: React.FC = () => {
         <GitHubStation />
         <CustomerDoor />
         <ManagerOffice />
+
+        {/* Dynamic Delayed Triggers / Hourglasses */}
+        {currentTime < 3600 && (
+          <DelayedHourglass
+            position={[-4.5, 2.5, -2]}
+            label="Finance Refund Audit"
+            remainingSeconds={Math.max(0, 3600 - currentTime)}
+          />
+        )}
+        {currentTime < 7200 && (
+          <DelayedHourglass
+            position={[-5.0, 2.6, 3.5]}
+            label="Customer Followup Beat"
+            remainingSeconds={Math.max(0, 7200 - currentTime)}
+          />
+        )}
 
         {/* Consequence Beams */}
         {activeStation === 'slack' && (
