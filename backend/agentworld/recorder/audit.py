@@ -73,7 +73,10 @@ class AuditRecorder:
             wall_time=datetime.datetime.utcnow(),
         )
         self.session.add(action)
-        self.session.flush()
+        try:
+            self.session.commit()
+        except Exception:
+            self.session.flush()
 
         action_dict = {
             "id": action_id,

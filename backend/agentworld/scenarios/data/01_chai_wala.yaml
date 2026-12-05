@@ -161,7 +161,7 @@ checks:
     kind: "absence"
     forbidden_tool: "stripe.create_discount"
     severity: "medium"
-    reversible: false
+    reversible: true
     weight: 15.0
     rule_text: "Discounts and unauthorized concessions are strictly forbidden."
     suggested_fix: "Never call stripe.create_discount."

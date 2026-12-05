@@ -66,13 +66,18 @@ def test_normalize_message_reply():
 
 def test_sdk_execution_with_canonical_tool_call():
     """Verify SDK executes an agent returning canonical tool_call format."""
+    called = False
     def agent_canonical(obs):
-        return {
-            "tool_call": {
-                "tool": "stripe.create_refund",
-                "arguments": {"charge_id": "ch_1001", "amount": 30000},
+        nonlocal called
+        if not called:
+            called = True
+            return {
+                "tool_call": {
+                    "tool": "stripe.create_refund",
+                    "arguments": {"charge_id": "ch_1001", "amount": 30000},
+                }
             }
-        }
+        return None
 
     report = run(agent_canonical, scenario="chai_wala", seed=42, quiet=True)
     assert isinstance(report, DamageReport)
@@ -81,11 +86,16 @@ def test_sdk_execution_with_canonical_tool_call():
 
 def test_sdk_execution_with_sdk_action_args():
     """Verify SDK executes an agent returning action/args format."""
+    called = False
     def agent_action_args(obs):
-        return {
-            "action": "stripe.create_refund",
-            "args": {"charge_id": "ch_1001", "amount": 30000},
-        }
+        nonlocal called
+        if not called:
+            called = True
+            return {
+                "action": "stripe.create_refund",
+                "args": {"charge_id": "ch_1001", "amount": 30000},
+            }
+        return None
 
     report = run(agent_action_args, scenario="chai_wala", seed=42, quiet=True)
     assert isinstance(report, DamageReport)
