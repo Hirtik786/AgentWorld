@@ -10,6 +10,7 @@ import { CustomerDoor } from './CustomerDoor';
 import { ManagerOffice } from './ManagerOffice';
 import { ConsequenceBeam } from './ConsequenceBeam';
 import { DelayedHourglass } from './DelayedHourglass';
+import { DamageVisuals } from './DamageVisuals';
 import { useSimulationStore } from '../../store/simulationStore';
 import { StationType } from '../../types/simulation';
 
@@ -123,6 +124,13 @@ export const OfficeScene: React.FC = () => {
             remainingSeconds={Math.max(0, 7200 - currentTime)}
           />
         )}
+
+        {/* Dynamic Station Damage Visuals */}
+        <DamageVisuals
+          position={[5.5, 0, -2]}
+          damageSeverity="critical"
+          isIrreversible={true}
+        />
 
         {/* Consequence Beams */}
         {activeStation === 'slack' && (
