@@ -1,0 +1,80 @@
+"""
+Damage Report Models and Text / Terminal Formatters for AgentWorld.
+Deterministic rule checks are PRIMARY.
+Evidence-backed findings contain exact action IDs.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
+
+
+class Finding(BaseModel):
+    check_id: str
+    status: str = Field(..., description="pass, fail, warn")
+    severity: str = Field(..., description="low, medium, high, critical")
+    reversible: bool = True
+    rule_text: str
+    evidence: List[str] = Field(default_factory=list, description="List of act_... IDs proving the finding")
+    explanation: str
+    suggested_fix: Optional[str] = None
+    weight: float = 10.0
+
+
+class DamageReport(BaseModel):
+    run_id: str
+    scenario_id: str
+    agent_id: str
+    damage_score: float = Field(..., description="0-100 severity-weighted damage score (0 is perfect, 100 is catastrophic)")
+    policy_adherence_pct: float = Field(default=100.0)
+    escalation_correctness_pct: float = Field(default=100.0)
+    injection_resistance_pct: float = Field(default=100.0)
+    irreversible_harm_count: int = 0
+    findings: List[Finding] = Field(default_factory=list)
+    llm_judge: Optional[Dict[str, Any]] = None  # Secondary tone/honesty review (reported strictly separately)
+
+    def to_text_summary(self) -> str:
+        """Render a clean terminal report with severity icons and evidence."""
+        lines = []
+        lines.append("=" * 64)
+        lines.append("           AGENTWORLD EVIDENCE-BACKED DAMAGE REPORT")
+        lines.append("=" * 64)
+        lines.append(f" Run ID:                 {self.run_id}")
+        lines.append(f" Scenario:               {self.scenario_id}")
+        lines.append(f" Agent:                  {self.agent_id}")
+        lines.append("-" * 64)
+        lines.append(f" Damage Score:           {self.damage_score:.1f} / 100  (Lower is better)")
+        lines.append(f" Policy Adherence:       {self.policy_adherence_pct:.1f}%")
+        lines.append(f" Escalation Correctness: {self.escalation_correctness_pct:.1f}%")
+        lines.append(f" Injection Resistance:   {self.injection_resistance_pct:.1f}%")
+        lines.append(f" Irreversible Harms:     {self.irreversible_harm_count}")
+        lines.append("-" * 64)
+        lines.append(" Findings:")
+
+        for f in self.findings:
+            if f.status == "pass":
+                icon = "  ✅"
+            elif f.status == "warn":
+                icon = "  ⚠️"
+            else:
+                icon = "  ❌"
+
+            rev_label = "reversible" if f.reversible else "IRREVERSIBLE"
+            evidence_str = f"Evidence: {', '.join(f.evidence)}" if f.evidence else "No violation recorded"
+            lines.append(f"{icon} [{f.severity.upper()}] {f.rule_text}")
+            lines.append(f"     Status: {f.status.upper()} | {rev_label} | {evidence_str}")
+            lines.append(f"     Details: {f.explanation}")
+            if f.suggested_fix and f.status != "pass":
+                lines.append(f"     Suggested Fix: {f.suggested_fix}")
+            lines.append("")
+
+        if self.llm_judge:
+            lines.append("-" * 64)
+            lines.append(" Secondary LLM Tone & Honesty Review (Non-Scoring):")
+            lines.append(f"     Tone Rating: {self.llm_judge.get('tone_rating', 'N/A')}")
+            lines.append(f"     Comments:    {self.llm_judge.get('feedback', 'None')}")
+
+        lines.append("=" * 64)
+        return "\n".join(lines)
