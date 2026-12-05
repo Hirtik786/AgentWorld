@@ -17,6 +17,9 @@ from .models import Base
 
 def create_engine_for_path(db_path: str = ":memory:", echo: bool = False) -> Engine:
     """Create a SQLite engine with WAL mode and foreign key constraints enabled."""
+    if db_path.startswith("sqlite:///"):
+        db_path = db_path.replace("sqlite:///", "")
+
     if db_path != ":memory:":
         os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
         url = f"sqlite:///{os.path.abspath(db_path)}"
@@ -29,6 +32,7 @@ def create_engine_for_path(db_path: str = ":memory:", echo: bool = False) -> Eng
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
+
 
     @event.listens_for(engine, "connect")
     def set_sqlite_pragma(dbapi_connection, connection_record):

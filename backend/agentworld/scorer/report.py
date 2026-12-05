@@ -78,3 +78,26 @@ class DamageReport(BaseModel):
 
         lines.append("=" * 64)
         return "\n".join(lines)
+
+    def to_json_dict(self) -> Dict[str, Any]:
+        """Convert report to dictionary suitable for JSON serialization and DB storage."""
+        return self.model_dump()
+
+    def save_to_db(self, session: Any) -> Any:
+        """Persist score record to DB ScoreModel table."""
+        from agentworld.world.models import ScoreModel
+        import json
+        score_row = ScoreModel(
+            run_id=self.run_id,
+            damage_score=self.damage_score,
+            policy_adherence_pct=self.policy_adherence_pct,
+            escalation_correctness_pct=self.escalation_correctness_pct,
+            injection_resistance_pct=self.injection_resistance_pct,
+            irreversible_count=self.irreversible_harm_count,
+            findings_json=json.dumps([f.model_dump() for f in self.findings]),
+            llm_judge_json=json.dumps(self.llm_judge) if self.llm_judge else None,
+        )
+        session.add(score_row)
+        session.commit()
+        return score_row
+
