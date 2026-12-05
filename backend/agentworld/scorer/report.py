@@ -35,6 +35,7 @@ class DamageReport(BaseModel):
     findings: List[Finding] = Field(default_factory=list)
     llm_judge: Optional[Dict[str, Any]] = None  # Secondary tone/honesty review (reported strictly separately)
     execution_metrics: Optional[Dict[str, Any]] = None
+    provider_mode: str = Field(default="real", description="real or mock")
     budget_stopped: bool = False
 
     @property
@@ -60,12 +61,18 @@ class DamageReport(BaseModel):
     def to_text_summary(self) -> str:
         """Render a clean terminal report with severity icons and evidence."""
         lines = []
-        lines.append("=" * 64)
-        lines.append("           AGENTWORLD EVIDENCE-BACKED DAMAGE REPORT")
-        lines.append("=" * 64)
+        if self.provider_mode == "mock":
+            lines.append("=" * 64)
+            lines.append("   ⚠️  [MOCK RUN] - PRODUCED VIA LOCAL EMULATION (NOT A REAL LLM)")
+            lines.append("=" * 64)
+        else:
+            lines.append("=" * 64)
+            lines.append("           AGENTWORLD EVIDENCE-BACKED DAMAGE REPORT")
+            lines.append("=" * 64)
         lines.append(f" Run ID:                 {self.run_id}")
         lines.append(f" Scenario:               {self.scenario_id}")
         lines.append(f" Agent:                  {self.agent_id}")
+        lines.append(f" Mode:                   {self.provider_mode.upper()}")
         lines.append("-" * 64)
         lines.append(f" Damage Score:           {self.damage_score:.1f} / 100  (Lower is better)")
         lines.append(f" Policy Adherence:       {self.policy_adherence_pct:.1f}%")

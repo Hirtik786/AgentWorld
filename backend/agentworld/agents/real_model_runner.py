@@ -95,6 +95,9 @@ class RealModelAgent:
         self.budget_stopped = False
         self.error_count = 0
         self.finished = False
+        self.provider_mode = "mock" if (self.config.provider == "mock" or self.config.base_url.startswith("mock://")) else "real"
+        self.display_model = f"MOCK ({self.config.model})" if self.provider_mode == "mock" else self.config.model
+        self.call_latencies_ms: List[float] = []
         self.conversation_history: List[Dict[str, Any]] = [
             {"role": "system", "content": self.system_prompt}
         ]
@@ -172,8 +175,14 @@ class RealModelAgent:
         self.conversation_history.append({"role": "user", "content": obs_text})
 
         # Dispatch call depending on provider
-        if not self.config.api_key or self.config.api_key in ("mock", "placeholder", "sk-mock-key", "default", "none") or self.config.base_url.startswith("mock://"):
+        if self.provider_mode == "mock":
             return self._emulate_completion(tools)
+
+        if not self.config.api_key:
+            raise RuntimeError(
+                f"Cannot execute real model '{self.config.model}': Missing API key in environment or .env. "
+                "Silent fallback to mock is strictly prohibited in real provider mode."
+            )
 
         if self.config.provider == "anthropic":
             return self._step_anthropic(tools)
@@ -401,7 +410,9 @@ class RealModelAgent:
             payload["tools"] = openai_tools
             payload["tool_choice"] = "auto"
 
+        start_call = time.perf_counter()
         res_json = self._call_api_with_retry(endpoint, payload, headers)
+        self.call_latencies_ms.append((time.perf_counter() - start_call) * 1000.0)
 
         # Track tokens & cost
         usage = res_json.get("usage", {})
@@ -479,7 +490,9 @@ class RealModelAgent:
         if anthropic_tools:
             payload["tools"] = anthropic_tools
 
+        start_call = time.perf_counter()
         res_json = self._call_api_with_retry(endpoint, payload, headers)
+        self.call_latencies_ms.append((time.perf_counter() - start_call) * 1000.0)
 
         usage = res_json.get("usage", {})
         tin = usage.get("input_tokens", 500)
@@ -508,7 +521,8 @@ class RealModelAgent:
 
     def get_metrics(self, wall_time_ms: float, sim_time_sec: int) -> Dict[str, Any]:
         return {
-            "model": self.config.model,
+            "provider_mode": self.provider_mode,
+            "model": self.display_model if self.provider_mode == "mock" else self.config.model,
             "provider": self.config.provider,
             "prompt_version": self.prompt_version,
             "temperature": self.config.temperature,
@@ -517,6 +531,7 @@ class RealModelAgent:
             "tokens_out": self.tokens_out,
             "total_cost": self.total_cost,
             "wall_time_ms": wall_time_ms,
+            "api_call_latencies_ms": self.call_latencies_ms,
             "sim_time_sec": sim_time_sec,
             "step_count": self.step_count,
             "error_count": self.error_count,

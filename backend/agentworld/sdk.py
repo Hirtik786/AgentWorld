@@ -494,6 +494,7 @@ def run_single(
         if real_model_agent is not None:
             report.execution_metrics = real_model_agent.get_metrics(wall_time_ms, clock.current_time)
             report.budget_stopped = real_model_agent.budget_stopped
+            report.provider_mode = real_model_agent.provider_mode
         report.save_to_db(score_session)
         score_session.commit()
 
