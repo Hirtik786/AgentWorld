@@ -21,7 +21,7 @@ import urllib.error
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from agentworld.config import LLMConfig, redact_secrets
+from agentworld.config import LLMConfig, redact_secrets, validate_provider_url_safety
 from agentworld.agents.protocol import normalize_tool_name
 
 
@@ -96,6 +96,8 @@ class RealModelAgent:
         self.error_count = 0
         self.finished = False
         self.provider_mode = "mock" if (self.config.provider == "mock" or self.config.base_url.startswith("mock://")) else "real"
+        if self.provider_mode == "real":
+            validate_provider_url_safety(self.config.base_url, self.config.api_key, self.config.provider)
         self.display_model = f"MOCK ({self.config.model})" if self.provider_mode == "mock" else self.config.model
         self.call_latencies_ms: List[float] = []
         self.conversation_history: List[Dict[str, Any]] = [

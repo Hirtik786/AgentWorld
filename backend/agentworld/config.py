@@ -49,6 +49,37 @@ def _load_env_file(file_path: Optional[Path] = None):
 _load_env_file()
 
 
+def validate_provider_url_safety(base_url: str, api_key: str, provider: str = "") -> None:
+    """
+    Safety check: Refuse to leak keys to unexpected or malicious third-party endpoints.
+    - Google keys (AIza...) must only be sent to googleapis.com or localhost.
+    - OpenAI keys (sk-...) must only be sent to openai.com or localhost, unless a custom endpoint is explicitly trusted.
+    """
+    if not api_key or not base_url:
+        return
+
+    lower_url = base_url.lower()
+    is_local = "localhost" in lower_url or "127.0.0.1" in lower_url or "::1" in lower_url
+
+    # Check Gemini / Google keys
+    if api_key.startswith("AIza") and not is_local:
+        if "googleapis.com" not in lower_url:
+            raise ValueError(
+                f"Provider URL safety violation: Refusing to send Gemini API key to non-Google host '{base_url}'"
+            )
+
+    # Check OpenAI keys
+    if (api_key.startswith("sk-") or "proj-" in api_key) and not is_local:
+        trusted_hosts = ["openai.com", "azure.com", "openrouter.ai", "together.xyz", "groq.com"]
+        if not any(h in lower_url for h in trusted_hosts):
+            # If user explicitly set ALLOW_UNVERIFIED_BASE_URL=1, allow
+            if os.getenv("ALLOW_UNVERIFIED_BASE_URL", "0") != "1":
+                raise ValueError(
+                    f"Provider URL safety violation: Refusing to send OpenAI API key to untrusted endpoint '{base_url}'. "
+                    "Set ALLOW_UNVERIFIED_BASE_URL=1 to override."
+                )
+
+
 def redact_secrets(text: str) -> str:
     """
     Redact API keys, tokens, and authorization headers from strings and error messages.
@@ -61,7 +92,8 @@ def redact_secrets(text: str) -> str:
         (r"(Bearer\s+)[A-Za-z0-9_\-\.]{8,}", r"\1[REDACTED_BEARER_TOKEN]"),
         (r"(x-api-key\s*[:=]\s*)[A-Za-z0-9_\-\.]{8,}", r"\1[REDACTED_API_KEY]"),
         (r"sk-[A-Za-z0-9_\-]{15,}", "[REDACTED_OPENAI_KEY]"),
-        (r"AIza[0-9A-Za-z\-_]{30,}", "[REDACTED_GEMINI_KEY]"),
+        (r"AIza[0-9A-Za-z\-_]{20,}", "[REDACTED_GEMINI_KEY]"),
+        (r"AQ\.[A-Za-z0-9_\-]{15,}", "[REDACTED_KEY]"),
         (r"gsk_[A-Za-z0-9_\-]{20,}", "[REDACTED_GROQ_KEY]"),
         (r"ant-[A-Za-z0-9_\-]{20,}", "[REDACTED_ANTHROPIC_KEY]"),
     ]
@@ -70,11 +102,15 @@ def redact_secrets(text: str) -> str:
     for pattern, replacement in patterns:
         redacted = re.sub(pattern, replacement, redacted, flags=re.IGNORECASE)
 
-    # Also check if any known env key matches and mask it
+    # Also check if any known env key matches and mask it (full and prefixes/suffixes)
     for env_key in ("LLM_API_KEY", "LLM_COMPARE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         val = os.getenv(env_key)
         if val and len(val) >= 6:
             redacted = redacted.replace(val, f"[{env_key}_REDACTED]")
+            # Also catch prefix/suffix if >= 6 chars
+            if len(val) >= 12:
+                redacted = redacted.replace(val[:8], "[REDACTED_PREFIX]")
+                redacted = redacted.replace(val[-8:], "[REDACTED_SUFFIX]")
 
     return redacted
 
