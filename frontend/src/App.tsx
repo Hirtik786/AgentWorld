@@ -12,12 +12,32 @@ import { SimulationRun } from './types/simulation';
 
 export const App: React.FC = () => {
   const currentScreen = useAppStore((s) => s.currentScreen);
+  const setScreen = useAppStore((s) => s.setScreen);
   const loadRun = useSimulationStore((s) => s.loadRun);
 
+  // Sync hash routing on initial mount
   useEffect(() => {
     // Prime the 3D simulation store with flagship sample run data
     loadRun(sampleRunData as SimulationRun);
-  }, [loadRun]);
+
+    const hash = window.location.hash.toLowerCase();
+    if (hash.includes('results')) {
+      setScreen('results');
+    } else if (hash.includes('compare')) {
+      setScreen('compare');
+    } else if (hash.includes('live')) {
+      setScreen('live');
+    } else if (hash.includes('wizard')) {
+      setScreen('wizard');
+    }
+  }, [loadRun, setScreen]);
+
+  // Keep hash updated as screen changes for easy bookmarking and sharing
+  useEffect(() => {
+    if (window.location.hash !== `#${currentScreen}`) {
+      window.history.replaceState(null, '', `#${currentScreen}`);
+    }
+  }, [currentScreen]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 font-sans selection:bg-indigo-100 selection:text-indigo-900">

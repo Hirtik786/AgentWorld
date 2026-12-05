@@ -263,5 +263,28 @@ def serve(
     uvicorn.run("agentworld.agent_gateway.api:gateway_app", host=host, port=port, reload=False)
 
 
+@app.command()
+def mcp(
+    db_path: str = typer.Option("sqlite:///agentworld.db", "--db"),
+    run_id: str = typer.Option("mcp_default_run", "--run-id"),
+):
+    """Start the AgentWorld Model Context Protocol (MCP) server over stdio for external agents."""
+    import anyio
+    from agentworld.agent_gateway.mcp_server import create_agentworld_mcp_server
+
+    engine = create_engine_for_path(db_path)
+    init_db(engine)
+    session_factory = sessionmaker(bind=engine)
+    session = session_factory()
+
+    token = run_security_manager.create_token_for_run(run_id)
+    server = create_agentworld_mcp_server(session, run_id=run_id, api_key=token)
+
+    async def _run():
+        await server.run_stdio_async()
+
+    anyio.run(_run)
+
+
 if __name__ == "__main__":
     app()
