@@ -62,7 +62,7 @@ def check_agent_connection(agent_type: str, config: Dict[str, Any]) -> Dict[str,
 
     # 2. REST Agent
     elif agent_type == "rest":
-        endpoint_url = config.get("rest_url", "").strip()
+        endpoint_url = (config.get("rest_url") or config.get("endpoint_url") or "").strip()
         if not endpoint_url:
             return {
                 "status": "error",

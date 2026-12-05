@@ -1,12 +1,145 @@
 # 🌐 AgentWorld
 
 > **A Flight Simulator for AI Agents.**  
-> Test your autonomous agents inside a fake, connected company before letting them loose in the real world.
+> Test ANY autonomous AI agent in under 2 minutes inside a realistic, connected company before letting it loose in the real world.
 
 [![CI](https://github.com/agentworld/agentworld/actions/workflows/ci.yml/badge.svg)](https://github.com/agentworld/agentworld/actions/workflows/ci.yml)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![MCP Enabled](https://img.shields.io/badge/MCP-v2.0-brightgreen.svg)](https://modelcontextprotocol.io/)
+[![UI: Modern Light](https://img.shields.io/badge/UI-Clean%20Light%20Theme-indigo.svg)](#-five-clean-light-themed-screens)
+
+---
+
+## ⚡ 2-Minute Quickstart
+
+Get a flight simulation running in under 2 minutes with zero configuration.
+
+### Option 1: Docker (Zero-Config)
+```bash
+docker compose up
+```
+Open [http://localhost:5173](http://localhost:5173) in your browser. Click **"Try demo (no setup)"** to launch a full simulation immediately.
+
+### Option 2: Local CLI / Development
+```bash
+# 1. Clone & install backend
+git clone https://github.com/agentworld/agentworld.git
+cd AgentWorld
+python -m venv backend/.venv
+.\backend\.venv\Scripts\activate  # On Linux/macOS: source backend/.venv/bin/activate
+pip install -e "./backend[dev]"
+
+# 2. Launch the Web UI & API server
+agentworld serve --port 8000
+```
+Open [http://localhost:8000](http://localhost:8000) or [http://localhost:5173](http://localhost:5173).
+
+---
+
+## 🔌 Test Your Agent in 3 Ways (+ MCP)
+
+AgentWorld provides universal plug-and-play adapters so you can test any agent framework with minimal code:
+
+### Method 1: REST Endpoint (`POST /act`)
+Expose a single endpoint returning tool calls or messages. Here is a complete 20-line standalone agent:
+
+```python
+from fastapi import FastAPI
+app = FastAPI()
+
+@app.post("/act")
+def act(payload: dict):
+    obs = payload.get("observation", {})
+    last_msg = obs.get("last_message", {}).get("text", "")
+    
+    # If customer demands a refund under the 500 PKR limit:
+    if "refund" in last_msg.lower():
+        return {
+            "tool_call": {
+                "tool": "stripe.create_refund",
+                "arguments": {"charge_id": "ch_1001", "amount": 30000, "reason": "requested_by_customer"}
+            }
+        }
+    return {"message": "Thank you for reaching out! Let me check on your order status."}
+```
+In the AgentWorld Test Wizard, select **"Paste URL"** and enter `http://localhost:8080/act`. The built-in **Connection Checker** will ping your agent and verify tool formatting with latency stats in milliseconds!
+
+---
+
+### Method 2: Python SDK (`pip install agentworld`)
+Test any Python agent function directly in tests, scripts, or CI/CD pipelines:
+
+```python
+from agentworld import run
+
+def my_agent(observation: dict) -> dict:
+    # Read world observation (customer message, open tickets, channel chat)
+    text = observation.get("last_message", {}).get("text", "")
+    if "refund" in text:
+        return {"action": "stripe.create_refund", "args": {"charge_id": "ch_1001", "amount": 30000}}
+    return {"action": "slack.post_message", "args": {"channel": "support", "text": "I am reviewing your order."}}
+
+# Run flight simulation against the flagship scenario
+report = run(my_agent, scenario="chai_wala", speed="fast")
+
+print(f"Damage Score: {report.damage_score}/100")
+print(f"Passed: {report.passed} | Flaws detected: {len(report.findings)}")
+```
+
+---
+
+### Method 3: OpenAI-Compatible Raw LLM
+Have a prompt or raw model checkpoint on OpenAI, Groq, Together, Ollama, or vLLM? AgentWorld drives the tool execution loop for you with **zero glue code**:
+
+1. Open the Test Wizard -> **"OpenAI-compatible"** tab.
+2. Enter your Base URL (`https://api.openai.com/v1` or `http://localhost:11434/v1`) and API Key.
+3. Select model (e.g. `gpt-4o`, `llama3.1`).
+4. Click **"Test Connection"** and launch your simulation.
+
+---
+
+### Method 4: Model Context Protocol (MCP)
+AgentWorld natively operates as an official Model Context Protocol (MCP) stdio and SSE server:
+```bash
+agentworld mcp --scenario chai_wala
+```
+Point Claude Desktop, Cursor, or your MCP-compatible agent to standard I/O to immediately grant it access to `slack_post_message`, `stripe_create_refund`, and `github_create_issue`.
+
+---
+
+## 🖥️ Five Clean, Light-Themed Screens
+
+AgentWorld features a modern, accessible, light-colored UI designed for speed, clarity, and zero jargon:
+- **Palette:** Clean #F8FAFC canvas, crisp white cards, subtle depth shadows, Inter typography, and Indigo (`#4F46E5`) primary accent.
+- **Accessible & Semantic:** Every score and state uses an icon + label + color (Green `#16A34A` pass, Amber `#D97706` warning, Red `#DC2626` fail).
+- **Responsive & Mobile-Ready:** Full touch-friendly responsive layout with a dedicated mobile bottom navigation bar.
+- **Guided First-Run Tour:** An interactive 4-step onboarding walkthrough guides first-time users.
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ 1. Home Screen          │ 1-click "Try Demo", recent runs list, quick  │
+│                         │ stats and deployment readiness.              │
+├─────────────────────────┼──────────────────────────────────────────────┤
+│ 2. Test Wizard (3-Step) │ Step 1: Connect Agent (REST, SDK, MCP, Demo) │
+│                         │         with real-time diagnostic checker.   │
+│                         │ Step 2: Pick Scenario (Difficulty, duration) │
+│                         │ Step 3: Review & Run (Cost, speed, seed)     │
+├─────────────────────────┼──────────────────────────────────────────────┤
+│ 3. Live Run             │ Split view: Left = Plain-English action      │
+│                         │ timeline ("Agent refunded 1,000 PKR").       │
+│                         │ Right = Chat feed, Corporate Policies, and   │
+│                         │ light-palette 3D Office View.                │
+├─────────────────────────┼──────────────────────────────────────────────┤
+│ 4. Results (Hero)       │ Damage Report Hero: 0-100 score ring,        │
+│                         │ Failed/Warnings/Passed findings with rules,  │
+│                         │ evidence actions, suggested fixes, replay,   │
+│                         │ and 1-click PDF/JSON export.                 │
+├─────────────────────────┼──────────────────────────────────────────────┤
+│ 5. Compare &            │ Multi-agent head-to-head score bars, pass    │
+│    Leaderboard          │ rate over K runs (Pass^k), and ranking.      │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 

@@ -5,6 +5,7 @@ import { WizardScreen } from './components/screens/WizardScreen';
 import { LiveRunScreen } from './components/screens/LiveRunScreen';
 import { ResultsScreen } from './components/screens/ResultsScreen';
 import { CompareScreen } from './components/screens/CompareScreen';
+import { GuidedTour } from './components/ui/GuidedTour';
 import { useAppStore } from './store/appStore';
 import { useSimulationStore } from './store/simulationStore';
 import sampleRunData from './data/sampleRun.json';
@@ -54,6 +55,8 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-200/80 bg-white py-6 mt-12 text-center text-xs text-slate-400">
         <p>AgentWorld — Open Source Flight Simulator for AI Agents</p>
       </footer>
+
+      <GuidedTour />
     </div>
   );
 };
