@@ -7,7 +7,7 @@ audit recording, and anti-cheat sandboxing.
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI, Depends, HTTPException, Header, Request, status
+from fastapi import FastAPI, Depends, HTTPException, Header, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from .auth import run_security_manager, security
@@ -307,8 +307,50 @@ def stripe_create_refund(
 
 
 # ==========================================
-# Generic Tool Dispatch Endpoint (used by REST & MCP)
+# WebSocket Streaming for Live 3D Office View
 # ==========================================
+
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: Dict[str, List[WebSocket]] = {}
+
+    async def connect(self, run_id: str, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.setdefault(run_id, []).append(websocket)
+
+    def disconnect(self, run_id: str, websocket: WebSocket):
+        if run_id in self.active_connections:
+            if websocket in self.active_connections[run_id]:
+                self.active_connections[run_id].remove(websocket)
+
+    async def broadcast(self, run_id: str, message: Dict[str, Any]):
+        if run_id in self.active_connections:
+            for connection in self.active_connections[run_id]:
+                try:
+                    await connection.send_json(message)
+                except Exception:
+                    pass
+
+ws_manager = ConnectionManager()
+
+
+@gateway_app.websocket("/ws/runs/{run_id}")
+async def websocket_run_stream(websocket: WebSocket, run_id: str):
+    """Real-time event streaming endpoint for 3D Office View."""
+    await ws_manager.connect(run_id, websocket)
+    try:
+        # Send initial connected greeting
+        await websocket.send_json({
+            "type": "connection_established",
+            "run_id": run_id,
+            "message": "Connected to AgentWorld live simulation feed",
+        })
+        while True:
+            # Keep socket alive and accept client commands (e.g. pause/play/speed)
+            data = await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(run_id, websocket)
+
 
 @gateway_app.post("/api/v1/tools/call")
 def call_tool(
