@@ -59,8 +59,8 @@ export const OfficeScene: React.FC = () => {
   const sunY = Math.max(2, Math.sin(sunAngle) * 16);
   const sunZ = Math.sin(sunAngle) * 8;
   const isNight = Math.sin(sunAngle) < 0.2;
-  const ambientIntensity = isNight ? 0.35 : 0.75;
-  const skyColor = isNight ? '#050811' : '#0b1329';
+  const ambientIntensity = 0.95;
+  const skyColor = '#F1F5F9';
 
 
   return (
@@ -69,19 +69,19 @@ export const OfficeScene: React.FC = () => {
         camera={{ position: [0, 10, 14], fov: 45 }}
         shadows
         gl={{ antialias: true, alpha: false }}
-        className="w-full h-full bg-slate-950"
+        className="w-full h-full bg-slate-100"
       >
         <color attach="background" args={[skyColor]} />
         <ambientLight intensity={ambientIntensity} />
         <directionalLight
           position={[sunX, sunY, sunZ]}
-          intensity={isNight ? 0.4 : 1.3}
+          intensity={1.2}
           castShadow
-          color={isNight ? '#93c5fd' : '#fef08a'}
+          color="#FFFBEB"
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
         />
-        <pointLight position={[0, 4, 0]} intensity={isNight ? 1.2 : 0.8} color="#38bdf8" />
+        <pointLight position={[0, 4, 0]} intensity={0.6} color="#6366F1" />
 
         {/* Floor Grid & Ground Plane */}
         <Grid
@@ -89,16 +89,16 @@ export const OfficeScene: React.FC = () => {
           args={[30, 30]}
           cellSize={1}
           cellThickness={1}
-          cellColor="#1e293b"
+          cellColor="#CBD5E1"
           sectionSize={5}
           sectionThickness={1.5}
-          sectionColor="#334155"
+          sectionColor="#94A3B8"
           fadeDistance={25}
           fadeStrength={1}
         />
         <mesh position={[0, -0.05, 0]} receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[40, 40]} />
-          <meshStandardMaterial color="#0b1120" roughness={0.8} />
+          <meshStandardMaterial color="#F8FAFC" roughness={0.9} />
         </mesh>
 
         {/* Stations */}
