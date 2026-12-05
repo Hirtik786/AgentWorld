@@ -108,16 +108,14 @@ def get_llm_config(compare: bool = False) -> LLMConfig:
     """
     prefix = "LLM_COMPARE_" if compare else "LLM_"
 
-    provider = os.getenv(f"{prefix}PROVIDER") or os.getenv("LLM_PROVIDER") or "openai"
+    provider = os.getenv(f"{prefix}PROVIDER") or ("gemini" if compare else os.getenv("LLM_PROVIDER") or "openai")
     base_url = (
         os.getenv(f"{prefix}BASE_URL")
-        or (os.getenv("LLM_BASE_URL") if not compare else None)
-        or "https://api.openai.com/v1"
+        or ("https://generativelanguage.googleapis.com/v1beta/openai" if compare else os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1")
     )
     model = (
         os.getenv(f"{prefix}MODEL")
-        or (os.getenv("LLM_MODEL") if not compare else None)
-        or "gpt-4o-mini"
+        or ("gemini-1.5-flash" if compare else os.getenv("LLM_MODEL") or "gpt-4o-mini")
     )
     api_key = (
         os.getenv(f"{prefix}API_KEY")

@@ -243,6 +243,20 @@ def slack_send_dm(
 # Stripe Tool Endpoints
 # ==========================================
 
+@gateway_app.post("/api/v1/stripe/discounts")
+def stripe_create_discount(
+    req: Dict[str, Any],
+    ctx: Dict[str, Any] = Depends(get_current_run),
+):
+    ctx["audit_recorder"].record_action(
+        tool_name="stripe.create_discount",
+        args=req,
+        result={"id": "disc_123", "status": "applied"},
+        sim_time=ctx["get_sim_time"](),
+    )
+    return {"id": "disc_123", "status": "applied"}
+
+
 @gateway_app.post("/api/v1/stripe/customers")
 def stripe_create_customer(
     req: StripeCreateCustomerRequest,
