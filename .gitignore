@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+*.sqlite
+*.sqlite3
+*.db
+node_modules/
+frontend/dist/
+frontend/.vite/
+.DS_Store
