@@ -29,8 +29,12 @@ from .recorder.audit import AuditRecorder
 from .scorer.engine import ScorerEngine
 from .scorer.multi_run import aggregate_multi_runs
 from .agents.baseline_agent import BaselineAgent
+from .config import get_llm_config, redact_secrets
+from .agents.models_checker import check_model_support
 
 app = typer.Typer(help="AgentWorld: Flight Simulator for AI Agents")
+models_app = typer.Typer(help="Manage and verify real LLM model configurations.")
+app.add_typer(models_app, name="models")
 console = Console()
 
 
@@ -284,6 +288,47 @@ def mcp(
         await server.run_stdio_async()
 
     anyio.run(_run)
+
+
+@models_app.command("check")
+def models_check(
+    compare: bool = typer.Option(False, "--compare", "-c", help="Check comparison model (LLM_COMPARE_*) instead of primary"),
+):
+    """Verify latency, authentication, and tool-calling support on configured LLM."""
+    config = get_llm_config(compare=compare)
+    label = "Comparison Model" if compare else "Primary Model"
+    console.print(f"[bold cyan]🔍 Checking {label}[/bold cyan]: [bold]{config.model}[/bold] via [yellow]{config.provider}[/yellow] ({config.base_url})")
+
+    res = check_model_support(config)
+    
+    table = Table(title=f"LLM Diagnostics: {config.model}", show_header=True, header_style="bold magenta")
+    table.add_column("Property", style="dim")
+    table.add_column("Value")
+
+    table.add_row("Provider", config.provider)
+    table.add_row("Model", config.model)
+    table.add_row("Base URL", config.base_url)
+    table.add_row("Status", f"[green]{res.status.upper()}[/green]" if res.status == "success" else f"[red]{res.status.upper()}[/red]")
+    table.add_row("Latency", f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else "N/A")
+    table.add_row(
+        "Tool Calling",
+        "[bold green]YES (Supported)[/bold green]" if res.tool_calling_supported else "[bold red]NO (Unsupported)[/bold red]",
+    )
+    if res.message:
+        table.add_row("Message", res.message)
+    if res.fix_hint:
+        table.add_row("Fix Hint", f"[yellow]{res.fix_hint}[/yellow]")
+
+    console.print(table)
+
+    if res.is_ready:
+        console.print("[bold green]✅ Model is ready for AgentWorld flight simulations![/bold green]")
+    elif not res.tool_calling_supported and res.status == "unsupported":
+        console.print("[bold red]❌ Model is UNSUPPORTED for flight simulations because it lacks tool-calling capabilities.[/bold red]")
+        sys.exit(1)
+    else:
+        console.print("[bold red]❌ Model check failed. Follow the fix hint above.[/bold red]")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
