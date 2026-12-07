@@ -122,7 +122,7 @@ class LLMConfig(BaseModel):
     api_key: str = Field(default="")
     temperature: float = Field(default=0.0)
     max_cost: float = Field(default=2.00)
-    timeout_seconds: float = Field(default=20.0)
+    timeout_seconds: float = Field(default=60.0)
     max_steps_per_day: int = Field(default=10)
     max_total_steps: int = Field(default=30)
 

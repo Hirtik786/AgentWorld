@@ -403,12 +403,13 @@ def run_single(
         def agent_fn(obs):
             step_res = real_model_agent.step(obs, TOOLS_SCHEMAS)
             if step_res.get("type") == "tool_call":
-                return {
-                    "tool_call": {
-                        "tool": step_res["tool"],
-                        "arguments": step_res.get("arguments", {}),
-                    }
+                tc_data = {
+                    "tool": step_res["tool"],
+                    "arguments": step_res.get("arguments", {}),
                 }
+                if step_res.get("tool_call_id"):
+                    tc_data["tool_call_id"] = step_res["tool_call_id"]
+                return {"tool_call": tc_data}
             elif step_res.get("type") == "message":
                 return {"message": step_res.get("message", "")}
             elif step_res.get("type") == "malformed_tool_call":
@@ -501,11 +502,23 @@ def run_single(
                 if normalized:
                     res = _execute_agent_action(test_client, token, normalized["name"], normalized.get("arguments", {}))
                     clock.advance(to=clock.current_time + 15)
-                    real_model_agent.conversation_history.append({
+                    tool_call_id = None
+                    if isinstance(raw_action, dict) and "tool_call" in raw_action:
+                        tool_call_id = raw_action["tool_call"].get("tool_call_id")
+                    if not tool_call_id and real_model_agent.conversation_history:
+                        last_m = real_model_agent.conversation_history[-1]
+                        if last_m.get("role") == "assistant" and last_m.get("tool_calls"):
+                            tool_call_id = last_m["tool_calls"][0].get("id")
+
+                    tool_msg = {
                         "role": "tool",
                         "content": json.dumps(res) if res is not None else '{"status": "success"}',
                         "name": normalized["name"],
-                    })
+                    }
+                    if tool_call_id:
+                        tool_msg["tool_call_id"] = tool_call_id
+
+                    real_model_agent.conversation_history.append(tool_msg)
                 else:
                     break
         else:

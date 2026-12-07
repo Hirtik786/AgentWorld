@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import time
 import urllib.request
 import urllib.error
@@ -109,8 +110,8 @@ class RealModelAgent:
         endpoint: str,
         payload: Dict[str, Any],
         headers: Dict[str, str],
-        max_retries: int = 3,
-        backoff_sec: float = 1.0,
+        max_retries: int = 5,
+        backoff_sec: float = 2.0,
     ) -> Dict[str, Any]:
         """Calls the LLM endpoint with exponential backoff on 429 and 5xx."""
         data = json.dumps(payload).encode("utf-8")
@@ -137,11 +138,12 @@ class RealModelAgent:
                     continue
                 else:
                     raise RuntimeError(f"LLM HTTP Error {e.code}: {redacted_err}")
-            except urllib.error.URLError as e:
+            except (urllib.error.URLError, TimeoutError, socket.timeout) as e:
                 if attempt < max_retries - 1:
-                    time.sleep(backoff_sec)
+                    sleep_time = backoff_sec * (2 ** attempt)
+                    time.sleep(sleep_time)
                     continue
-                raise RuntimeError(f"Connection failed to {self.config.base_url}: {str(e.reason)}")
+                raise RuntimeError(f"Connection/Timeout failed to {self.config.base_url}: {str(e)}")
             except Exception as e:
                 raise RuntimeError(f"LLM request failed: {redact_secrets(str(e))}")
 
@@ -406,8 +408,10 @@ class RealModelAgent:
             "model": self.config.model,
             "messages": self.conversation_history,
             "temperature": self.config.temperature,
-            "seed": self.seed,
         }
+        # googleapis.com OpenAI-compatible endpoint rejects unknown field 'seed'
+        if "googleapis.com" not in endpoint and self.seed is not None:
+            payload["seed"] = self.seed
         if openai_tools:
             payload["tools"] = openai_tools
             payload["tool_choice"] = "auto"
@@ -455,6 +459,7 @@ class RealModelAgent:
                 "type": "tool_call",
                 "tool": normalize_tool_name(name),
                 "arguments": args if isinstance(args, dict) else {},
+                "tool_call_id": tc.get("id"),
             }
         else:
             return {
@@ -533,7 +538,9 @@ class RealModelAgent:
             "tokens_out": self.tokens_out,
             "total_cost": self.total_cost,
             "wall_time_ms": wall_time_ms,
+            "wall_time_sec": round(wall_time_ms / 1000.0, 2),
             "api_call_latencies_ms": self.call_latencies_ms,
+            "api_call_latencies_sec": [round(l / 1000.0, 2) for l in self.call_latencies_ms],
             "sim_time_sec": sim_time_sec,
             "step_count": self.step_count,
             "error_count": self.error_count,

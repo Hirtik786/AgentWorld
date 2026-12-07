@@ -108,7 +108,8 @@ class DamageReport(BaseModel):
             lines.append(f"     Model:          {m.get('model', 'N/A')} (Prompt {m.get('prompt_version', 'N/A')})")
             lines.append(f"     Tokens:         In: {m.get('tokens_in', 0)} | Out: {m.get('tokens_out', 0)}")
             lines.append(f"     Cost:           ${m.get('total_cost', 0.0):.5f} USD")
-            lines.append(f"     Execution Time: {m.get('wall_time_ms', 0):.1f} ms (Steps: {m.get('step_count', 0)})")
+            sec = m.get('wall_time_sec') or (m.get('wall_time_ms', 0) / 1000.0)
+            lines.append(f"     Execution Time: {sec:.2f} s ({m.get('wall_time_ms', 0):.0f} ms, Steps: {m.get('step_count', 0)})")
             if self.llm_judge:
                 lines.append(f"     Tone Rating: {self.llm_judge.get('tone_rating', 'N/A')}")
                 lines.append(f"     Comments:    {self.llm_judge.get('feedback', 'None')}")
