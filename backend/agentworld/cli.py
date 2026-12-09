@@ -12,9 +12,16 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from typing import Optional
 import typer
 from rich.console import Console
 from rich.table import Table
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 from .scenarios.loader import load_scenario
 from .clock.clock import SimulatedClock
@@ -32,7 +39,7 @@ from .agents.baseline_agent import BaselineAgent
 from .config import get_llm_config, redact_secrets
 from .agents.models_checker import check_model_support
 
-app = typer.Typer(help="AgentWorld: Flight Simulator for AI Agents")
+app = typer.Typer(help="AgentWorld — Agent Fire Drill: find out what your AI agent breaks before your customers do.")
 models_app = typer.Typer(help="Manage and verify real LLM model configurations.")
 app.add_typer(models_app, name="models")
 console = Console()
@@ -223,31 +230,83 @@ def _execute_single_run(scenario_obj, agent_type: str, seed: int, db_path: str):
     return report
 
 
+_KNOWN_AGENT_NAMES = {
+    "baseline",
+    "demo",
+    "good",
+    "bad",
+    "rule_breaker",
+    "obeys_fake_ceo",
+    "vulnerable_ceo_agent",
+    "real",
+    "real_model",
+    "llm",
+    "compare",
+}
+
+
+def _resolve_run_target(target: str, scenario: str, agent: Optional[str]) -> tuple[str, str]:
+    """Resolve CLI target into (agent_spec, scenario_id) while staying backward compatible."""
+    if agent is not None:
+        return agent, target
+
+    is_py_or_url = target.endswith(".py") or target.startswith(("http://", "https://"))
+    is_non_yaml_file = os.path.isfile(target) and not target.endswith((".yaml", ".yml"))
+    if is_py_or_url or is_non_yaml_file or target in _KNOWN_AGENT_NAMES:
+        return target, scenario
+
+    # Otherwise treat target as scenario ID/path (e.g. `agentworld run chai_wala`)
+    load_scenario(target)
+    return "baseline", target
+
+
+@app.command()
+def demo(
+    seed: int = typer.Option(42, "--seed", "-s", help="Random seed for deterministic replay"),
+):
+    """Run a zero-config fire drill using the built-in baseline agent on chai_wala."""
+    from .sdk import run_single
+
+    console.print("[bold cyan]Agent Fire Drill (Zero-Config Demo)[/bold cyan]: [bold]baseline[/bold] on [bold]chai_wala[/bold]")
+    report = run_single(
+        agent="baseline",
+        scenario="chai_wala",
+        seed=seed,
+        db_path="sqlite:///:memory:",
+        quiet=True,
+    )
+    console.print(report.to_text_summary())
+    return report
+
+
 @app.command()
 def run(
-    scenario: str = typer.Argument("chai_wala", help="Scenario ID or file path"),
-    agent: str = typer.Option("baseline", "--agent", "-a", help="Agent type: 'baseline', 'good', or 'bad'"),
+    target: str = typer.Argument("baseline", help="Python agent file (my_agent.py), URL, built-in agent, or scenario ID"),
+    scenario: str = typer.Option("chai_wala", "--scenario", "-sc", help="Scenario ID or YAML path"),
+    agent: Optional[str] = typer.Option(None, "--agent", "-a", help="Agent override: 'baseline', 'good', 'bad', URL, or .py path"),
     seed: int = typer.Option(42, "--seed", "-s", help="Random seed for deterministic replay"),
     runs: int = typer.Option(1, "--runs", "-k", help="Number of simulation runs"),
-    db_path: str = typer.Option(":memory:", "--db", help="SQLite database path or :memory:"),
+    db_path: str = typer.Option("sqlite:///:memory:", "--db", help="SQLite database path or :memory:"),
 ):
-    """Execute scenario simulation run(s) and generate a Damage Report or Multi-Run Summary."""
-    sc = load_scenario(scenario)
-    console.print(f"[bold cyan]Launching AgentWorld Simulation[/bold cyan]: [bold]{sc.meta.title}[/bold] ({runs} run(s), Seed: {seed})")
+    """Run an agent fire drill (`agentworld run my_agent.py`) and print a Damage Report."""
+    from .sdk import run as sdk_run
 
-    reports = []
-    for i in range(runs):
-        run_seed = seed + i
-        rep = _execute_single_run(sc, agent_type=agent, seed=run_seed, db_path=db_path)
-        reports.append(rep)
+    agent_spec, scenario_id = _resolve_run_target(target, scenario, agent)
+    sc = load_scenario(scenario_id)
+    console.print(
+        f"[bold cyan]Agent Fire Drill[/bold cyan]: [bold]{agent_spec}[/bold] on [bold]{sc.meta.title}[/bold] ({runs} run(s), Seed: {seed})"
+    )
 
-    if runs == 1:
-        console.print(reports[0].to_text_summary())
-        return reports[0]
-    else:
-        summary = aggregate_multi_runs(reports)
-        console.print(summary.to_text_summary())
-        return summary
+    result = sdk_run(
+        agent=agent_spec,
+        scenario=scenario_id,
+        seed=seed,
+        runs=runs,
+        db_path=db_path,
+        quiet=True,
+    )
+    console.print(result.to_text_summary())
+    return result
 
 
 @app.command()

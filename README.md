@@ -28,21 +28,26 @@
 
 AgentWorld drops your AI agent inside a fake, connected company (Slack, Stripe, and GitHub) with simulated customers, managers, and multi-day consequences—then produces a deterministic, evidence-backed **Damage Report (`0–100`)**.
 
-## Quickstart
+## Quickstart (3 Commands)
+
+```bash
+pip install agentworld          # or from source: pip install -e ./backend
+agentworld demo                 # zero API keys, zero config (chai_wala)
+agentworld run examples/bad_agent.py
+```
+
+Or launch the 3-screen Web UI (**Connect Agent → Live Run → Damage Report**) with `agentworld serve --port 8000` (`http://localhost:8000`). Use the **Advanced** menu in the top bar for the 3D Office View, extra scenarios, and Leaderboard.
+
+<details>
+<summary>Local source setup &amp; frontend dev</summary>
 
 ```bash
 git clone https://github.com/Hirtik786/AgentWorld.git
 cd AgentWorld
-python -m venv backend/.venv
-source backend/.venv/bin/activate  # Windows: .\backend\.venv\Scripts\activate
 pip install -e ./backend
-
-agentworld validate chai_wala
-agentworld run chai_wala --agent baseline --seed 42
-agentworld serve --port 8000
+cd frontend && npm install && npm run dev
 ```
-
-Open `http://localhost:8000` for the Web UI (**Connect Agent → Live Run → Damage Report**). For local frontend hot reload, run `cd frontend && npm install && npm run dev`.
+</details>
 
 ## 20-Line Example Agent *(a deliberately bad agent for demo purposes)*
 

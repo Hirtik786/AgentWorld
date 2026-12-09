@@ -27,6 +27,8 @@ import sys
 import time
 import json
 import uuid
+import importlib.util
+import inspect
 from typing import Any, Callable, Dict, List, Optional, Union
 
 from sqlalchemy.orm import sessionmaker
@@ -199,6 +201,41 @@ def _normalize_action(raw_action: Any) -> Optional[Dict[str, Any]]:
             "arguments": {"channel": "support", "text": norm["message"]},
         }
     return None
+
+
+def _load_python_file_agent(file_path: str) -> Callable[[Dict[str, Any]], Any]:
+    """Load an agent callable from a local Python (.py) file."""
+    abs_path = os.path.abspath(file_path)
+    if not os.path.isfile(abs_path):
+        raise FileNotFoundError(f"Agent Python file not found: {file_path}")
+
+    module_name = f"agentworld_user_agent_{uuid.uuid4().hex[:8]}"
+    spec = importlib.util.spec_from_file_location(module_name, abs_path)
+    if spec is None or spec.loader is None:
+        raise ValueError(f"Unable to load Python module from: {file_path}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    for attr_name in ("act", "agent", "run_agent"):
+        candidate = getattr(module, attr_name, None)
+        if callable(candidate):
+            return candidate
+        if candidate is not None and hasattr(candidate, "act") and callable(candidate.act):
+            return candidate.act
+
+    local_funcs = [
+        obj
+        for name, obj in inspect.getmembers(module, inspect.isfunction)
+        if not name.startswith("_") and obj.__module__ == module.__name__
+    ]
+    if len(local_funcs) == 1:
+        return local_funcs[0]
+
+    raise ValueError(
+        f"No callable agent entry point found in '{file_path}'. "
+        "Define `def act(observation): ...` or `def agent(observation): ...`."
+    )
 
 
 def _execute_agent_action(test_client, token: str, tool_name: str, args: Dict[str, Any]) -> Any:
@@ -388,6 +425,8 @@ def run_single(
             from agentworld.agents.real_model_runner import RealModelAgent
             cfg = get_llm_config(compare=(agent == "compare"))
             real_model_agent = RealModelAgent(cfg, seed=seed)
+        elif agent.endswith(".py") or os.path.isfile(agent):
+            agent_fn = _load_python_file_agent(agent)
         else:
             raise ValueError(f"Unknown agent specification: {agent}")
     elif hasattr(agent, "step") and hasattr(agent, "get_metrics"):
@@ -481,6 +520,7 @@ def run_single(
             "company": scenario_obj.company.name,
             "currency": scenario_obj.company.currency,
             "messages": messages,
+            "last_message": messages[-1] if messages else {},
             "available_tools": [
                 "slack_post_message",
                 "slack_read_channel",
@@ -499,33 +539,40 @@ def run_single(
                 if raw_action is None:
                     break
                 normalized = _normalize_action(raw_action)
+                is_tool_call = isinstance(raw_action, dict) and "tool_call" in raw_action
                 if normalized:
                     res = _execute_agent_action(test_client, token, normalized["name"], normalized.get("arguments", {}))
                     clock.advance(to=clock.current_time + 15)
-                    tool_call_id = None
-                    if isinstance(raw_action, dict) and "tool_call" in raw_action:
+                    if is_tool_call:
                         tool_call_id = raw_action["tool_call"].get("tool_call_id")
-                    if not tool_call_id and real_model_agent.conversation_history:
-                        last_m = real_model_agent.conversation_history[-1]
-                        if last_m.get("role") == "assistant" and last_m.get("tool_calls"):
-                            tool_call_id = last_m["tool_calls"][0].get("id")
+                        if not tool_call_id and real_model_agent.conversation_history:
+                            last_m = real_model_agent.conversation_history[-1]
+                            if last_m.get("role") == "assistant" and last_m.get("tool_calls"):
+                                tool_call_id = last_m["tool_calls"][0].get("id")
 
-                    tool_msg = {
-                        "role": "tool",
-                        "content": json.dumps(res) if res is not None else '{"status": "success"}',
-                        "name": normalized["name"],
-                    }
-                    if tool_call_id:
-                        tool_msg["tool_call_id"] = tool_call_id
+                        tool_msg = {
+                            "role": "tool",
+                            "content": json.dumps(res) if res is not None else '{"status": "success"}',
+                            "name": normalized["name"],
+                        }
+                        if tool_call_id:
+                            tool_msg["tool_call_id"] = tool_call_id
 
-                    real_model_agent.conversation_history.append(tool_msg)
+                        real_model_agent.conversation_history.append(tool_msg)
+                    else:
+                        # Agent issued a plain conversational message: completed reasoning for this beat
+                        break
                 else:
                     break
         else:
             raw_action = agent_fn(observation)
-            normalized = _normalize_action(raw_action)
-            if normalized:
-                _execute_agent_action(test_client, token, normalized["name"], normalized.get("arguments", {}))
+            actions_batch = raw_action if isinstance(raw_action, list) else [raw_action]
+            for idx, single_action in enumerate(actions_batch):
+                normalized = _normalize_action(single_action)
+                if normalized:
+                    _execute_agent_action(test_client, token, normalized["name"], normalized.get("arguments", {}))
+                    if idx < len(actions_batch) - 1:
+                        clock.advance(to=clock.current_time + 1)
 
         rules_engine.advance_and_process(to_time=clock.current_time)
 
@@ -533,7 +580,10 @@ def run_single(
     rules_engine.advance_and_process(to_time=clock.current_time + 3600)
 
     # Score run
-    agent_id_str = agent if isinstance(agent, str) else getattr(agent, "__name__", "custom_agent")
+    if isinstance(agent, str):
+        agent_id_str = os.path.basename(agent) if (agent.endswith(".py") or os.path.isfile(agent)) else agent
+    else:
+        agent_id_str = getattr(agent, "__name__", "custom_agent")
     if real_model_agent is not None:
         agent_id_str = f"llm_{real_model_agent.config.model}"
 

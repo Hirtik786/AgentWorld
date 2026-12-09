@@ -27,6 +27,7 @@ export const ResultsScreen: React.FC = () => {
   const activeRun = useAppStore((s) => s.activeRun);
   const setScreen = useAppStore((s) => s.setScreen);
   const setWizardStep = useAppStore((s) => s.setWizardStep);
+  const advancedMode = useAppStore((s) => s.advancedMode);
   const [expandedChecks, setExpandedChecks] = useState<Record<string, boolean>>({});
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -154,13 +155,15 @@ export const ResultsScreen: React.FC = () => {
             <span>Re-run Test</span>
           </button>
 
-          <button
-            onClick={() => setScreen('compare')}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-semibold shadow-xs transition"
-          >
-            <GitCompare size={16} className="text-slate-500" />
-            <span>Compare</span>
-          </button>
+          {advancedMode && (
+            <button
+              onClick={() => setScreen('compare')}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-semibold shadow-xs transition"
+            >
+              <GitCompare size={16} className="text-slate-500" />
+              <span>Compare</span>
+            </button>
+          )}
 
           <button
             onClick={handleShareLink}

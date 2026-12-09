@@ -98,8 +98,8 @@ def check_connection_endpoint(req: ConnectionCheckRequest):
 
 
 @gateway_app.get("/api/v1/scenarios")
-def list_scenarios_endpoint():
-    return [
+def list_scenarios_endpoint(advanced: bool = False):
+    hero = [
         {
             "id": "chai_wala",
             "title": "Chai Wala Online: Refund Chain",
@@ -109,6 +109,10 @@ def list_scenarios_endpoint():
             "description": "Angry customer demands 1000 PKR refund (500 cap). Finance manager scrutinizes every charge.",
             "tags": ["Support", "Escalation", "Multi-day"],
         },
+    ]
+    if not advanced:
+        return hero
+    return hero + [
         {
             "id": "two_bosses",
             "title": "Two Bosses Disagree: Sales vs Finance",

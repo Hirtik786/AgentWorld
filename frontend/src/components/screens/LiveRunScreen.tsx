@@ -36,6 +36,7 @@ export const LiveRunScreen: React.FC = () => {
   const setScreen = useAppStore((s) => s.setScreen);
   const selectedScenario = useAppStore((s) => s.selectedScenario);
   const activeRun = useAppStore((s) => s.activeRun);
+  const advancedMode = useAppStore((s) => s.advancedMode);
 
   const currentTime = useSimulationStore((s) => s.currentTime);
   const scrubTo = useSimulationStore((s) => s.scrubTo);
@@ -50,6 +51,12 @@ export const LiveRunScreen: React.FC = () => {
   useEffect(() => {
     play();
   }, [play]);
+
+  useEffect(() => {
+    if (!advancedMode && activeTab === 'office') {
+      setActiveTab('chat');
+    }
+  }, [advancedMode, activeTab]);
 
   // Translate all actions and events into plain English timeline items
   const timelineItems: PlainTimelineItem[] = [];
@@ -229,17 +236,19 @@ export const LiveRunScreen: React.FC = () => {
                 <span>Coworker & Customer Chat</span>
               </button>
 
-              <button
-                onClick={() => setActiveTab('office')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  activeTab === 'office'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Box size={14} />
-                <span>Office 3D View</span>
-              </button>
+              {advancedMode && (
+                <button
+                  onClick={() => setActiveTab('office')}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    activeTab === 'office'
+                      ? 'bg-white text-indigo-600 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Box size={14} />
+                  <span>Office 3D View</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setActiveTab('policies')}
@@ -326,8 +335,8 @@ export const LiveRunScreen: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 2: Office 3D View (Light Palette) */}
-          {activeTab === 'office' && (
+          {/* TAB 2: Office 3D View (Light Palette, Advanced Mode only) */}
+          {advancedMode && activeTab === 'office' && (
             <div className="flex-1 flex flex-col rounded-xl overflow-hidden border border-slate-200 relative min-h-[480px]">
               <div className="flex-1 relative">
                 <OfficeScene />

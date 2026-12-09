@@ -26,6 +26,7 @@ import { AgentType, ScenarioInfo } from '../../types/app';
 export const WizardScreen: React.FC = () => {
   const wizardStep = useAppStore((s) => s.wizardStep);
   const setWizardStep = useAppStore((s) => s.setWizardStep);
+  const advancedMode = useAppStore((s) => s.advancedMode);
   const agentConfig = useAppStore((s) => s.agentConfig);
   const setAgentConfig = useAppStore((s) => s.setAgentConfig);
   const connectionTest = useAppStore((s) => s.connectionTest);
@@ -40,13 +41,15 @@ export const WizardScreen: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const agentTabs: { type: AgentType; label: string; icon: React.ReactNode }[] = [
+  const allAgentTabs: { type: AgentType; label: string; icon: React.ReactNode; advancedOnly?: boolean }[] = [
     { type: 'demo', label: 'Use Demo Agent', icon: <Sparkles size={16} /> },
-    { type: 'rest', label: 'Paste URL (REST)', icon: <Link2 size={16} /> },
-    { type: 'openai', label: 'OpenAI / LLM API', icon: <Cpu size={16} /> },
     { type: 'python', label: 'Python File', icon: <FileCode size={16} /> },
-    { type: 'mcp', label: 'MCP Server', icon: <Terminal size={16} /> },
+    { type: 'rest', label: 'Paste URL (REST)', icon: <Link2 size={16} /> },
+    { type: 'openai', label: 'OpenAI / LLM API', icon: <Cpu size={16} />, advancedOnly: true },
+    { type: 'mcp', label: 'MCP Server', icon: <Terminal size={16} />, advancedOnly: true },
   ];
+  const agentTabs = advancedMode ? allAgentTabs : allAgentTabs.filter((t) => !t.advancedOnly);
+  const availableScenarios = advancedMode ? SCENARIOS : [SCENARIOS[0]];
 
   const handleTestConnection = async () => {
     setIsTesting(true);
@@ -104,29 +107,31 @@ export const WizardScreen: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Top Wizard Progress Bar */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-          <span className={wizardStep >= 1 ? 'text-indigo-600 font-bold' : ''}>
-            Step 1: Connect Agent
-          </span>
-          <span className={wizardStep >= 2 ? 'text-indigo-600 font-bold' : ''}>
-            Step 2: Pick Scenario
-          </span>
-          <span className={wizardStep >= 3 ? 'text-indigo-600 font-bold' : ''}>
-            Step 3: Review & Run
-          </span>
-        </div>
+      {/* Top Wizard Progress Bar (only in Advanced multi-step mode) */}
+      {advancedMode && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className={wizardStep >= 1 ? 'text-indigo-600 font-bold' : ''}>
+              Step 1: Connect Agent
+            </span>
+            <span className={wizardStep >= 2 ? 'text-indigo-600 font-bold' : ''}>
+              Step 2: Pick Scenario
+            </span>
+            <span className={wizardStep >= 3 ? 'text-indigo-600 font-bold' : ''}>
+              Step 3: Review &amp; Run
+            </span>
+          </div>
 
-        <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
-          <motion.div
-            className="h-full bg-indigo-600"
-            initial={{ width: '33%' }}
-            animate={{ width: `${(wizardStep / 3) * 100}%` }}
-            transition={{ duration: 0.25 }}
-          />
+          <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+            <motion.div
+              className="h-full bg-indigo-600"
+              initial={{ width: '33%' }}
+              animate={{ width: `${(wizardStep / 3) * 100}%` }}
+              transition={{ duration: 0.25 }}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* STEP 1: Connect Your Agent */}
       <AnimatePresence mode="wait">
@@ -324,22 +329,57 @@ export const WizardScreen: React.FC = () => {
               </div>
             </div>
 
+            {/* Hero Scenario Badge (Simple 3-3-1 default) */}
+            {!advancedMode && (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-bold text-slate-800 block">
+                    Hero Scenario: {SCENARIOS[0].title} (chai_wala)
+                  </span>
+                  <span className="text-slate-500">
+                    One input (your agent) → One output (Damage Report).
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold self-start sm:self-center">
+                  3-Day PKR Fire Drill
+                </span>
+              </div>
+            )}
+
             {/* Bottom Navigation */}
             <div className="pt-6 border-t border-slate-200 flex items-center justify-between">
-              <button
-                onClick={() => setScreen('home')}
-                className="text-sm font-medium text-slate-500 hover:text-slate-800"
-              >
-                Cancel
-              </button>
+              {advancedMode ? (
+                <>
+                  <button
+                    onClick={() => setScreen('home')}
+                    className="text-sm font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    Cancel
+                  </button>
 
-              <button
-                onClick={() => setWizardStep(2)}
-                className="flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-xs transition"
-              >
-                <span>Continue to Scenarios</span>
-                <ArrowRight size={16} />
-              </button>
+                  <button
+                    onClick={() => setWizardStep(2)}
+                    className="flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-xs transition"
+                  >
+                    <span>Continue to Scenarios</span>
+                    <ArrowRight size={16} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs text-slate-500">
+                    Need MCP, OpenAI API, or extra scenarios? Open <strong>Advanced</strong> in the top bar.
+                  </span>
+                  <button
+                    onClick={startRun}
+                    className="flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-xs transition shrink-0"
+                  >
+                    <Play size={16} className="fill-white" />
+                    <span>Run Fire Drill</span>
+                    <ArrowRight size={16} />
+                  </button>
+                </>
+              )}
             </div>
           </motion.div>
         )}
@@ -365,7 +405,7 @@ export const WizardScreen: React.FC = () => {
 
             {/* Scenario Cards */}
             <div className="space-y-3">
-              {SCENARIOS.map((sc) => {
+              {availableScenarios.map((sc) => {
                 const isSelected = selectedScenario.id === sc.id;
                 return (
                   <div

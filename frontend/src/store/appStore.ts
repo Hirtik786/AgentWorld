@@ -43,6 +43,8 @@ export const SCENARIOS: ScenarioInfo[] = [
   },
 ];
 
+export const HERO_SCENARIO: ScenarioInfo = SCENARIOS[0];
+
 const INITIAL_RECENT_RUNS: RecentRunSummary[] = [
   {
     id: 'run_chai_demo',
@@ -86,6 +88,7 @@ const INITIAL_RECENT_RUNS: RecentRunSummary[] = [
 interface AppState {
   currentScreen: ScreenType;
   wizardStep: 1 | 2 | 3;
+  advancedMode: boolean;
   agentConfig: AgentConnectionConfig;
   connectionTest: ConnectionTestResult;
   selectedScenario: ScenarioInfo;
@@ -99,6 +102,7 @@ interface AppState {
   // Actions
   setScreen: (screen: ScreenType) => void;
   setWizardStep: (step: 1 | 2 | 3) => void;
+  setAdvancedMode: (enabled: boolean) => void;
   setAgentConfig: (config: Partial<AgentConnectionConfig>) => void;
   setConnectionTest: (test: ConnectionTestResult) => void;
   setSelectedScenario: (scenario: ScenarioInfo) => void;
@@ -110,9 +114,14 @@ interface AppState {
   loadRecentRunById: (runId: string) => void;
 }
 
+const initialAdvancedMode =
+  typeof window !== 'undefined' &&
+  (window.location.search.includes('advanced=1') || window.location.hash.toLowerCase().includes('compare'));
+
 export const useAppStore = create<AppState>((set, get) => ({
-  currentScreen: 'home',
+  currentScreen: 'wizard',
   wizardStep: 1,
+  advancedMode: initialAdvancedMode,
   agentConfig: {
     type: 'demo',
     name: 'Built-in Demo Agent',
@@ -140,6 +149,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setScreen: (screen) => set({ currentScreen: screen }),
   setWizardStep: (step) => set({ wizardStep: step }),
+  setAdvancedMode: (enabled) =>
+    set((state) => ({
+      advancedMode: enabled,
+      selectedScenario: enabled ? state.selectedScenario : HERO_SCENARIO,
+    })),
   setAgentConfig: (config) =>
     set((state) => ({ agentConfig: { ...state.agentConfig, ...config } })),
   setConnectionTest: (connectionTest) => set({ connectionTest }),

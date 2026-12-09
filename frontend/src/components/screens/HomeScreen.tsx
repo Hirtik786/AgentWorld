@@ -14,6 +14,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { useAppStore } from '../../store/appStore';
+import { OfficeScene } from '../scene/OfficeScene';
 
 export const HomeScreen: React.FC = () => {
   const setScreen = useAppStore((s) => s.setScreen);
@@ -21,6 +22,7 @@ export const HomeScreen: React.FC = () => {
   const triggerDemoRun = useAppStore((s) => s.triggerDemoRun);
   const recentRuns = useAppStore((s) => s.recentRuns);
   const loadRecentRunById = useAppStore((s) => s.loadRecentRunById);
+  const advancedMode = useAppStore((s) => s.advancedMode);
 
   const handleStartWizard = () => {
     setWizardStep(1);
@@ -38,57 +40,71 @@ export const HomeScreen: React.FC = () => {
       >
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-50/70 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold border border-indigo-200/60">
-            <Sparkles size={14} />
-            <span>Flight Simulator for AI Agents</span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold border border-indigo-200/60">
+              <Sparkles size={14} />
+              <span>Agent Fire Drill</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
+              Find out what your AI agent breaks before your customers do.
+            </h1>
+
+            <p className="text-base text-slate-600 leading-relaxed">
+              Drop your agent inside a connected mock company. Face simulated angry customers,
+              conflicting managers, and prompt injection attacks—then inspect a deterministic,
+              evidence-backed Damage Report.
+            </p>
+
+            <div className="pt-2 flex flex-wrap items-center gap-4">
+              {/* Primary Action 1: Test an Agent */}
+              <button
+                onClick={handleStartWizard}
+                className="flex items-center gap-2.5 px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-sm hover:shadow transition active:scale-[0.98]"
+              >
+                <Play size={18} className="fill-white" />
+                <span>Test an Agent</span>
+                <ArrowRight size={18} />
+              </button>
+
+              {/* Primary Action 2: Try Demo (no setup) */}
+              <button
+                onClick={triggerDemoRun}
+                className="flex items-center gap-2 px-5 py-3.5 bg-slate-100 hover:bg-slate-200/80 text-slate-800 rounded-xl font-semibold border border-slate-200 transition active:scale-[0.98]"
+              >
+                <Sparkles size={18} className="text-indigo-600" />
+                <span>Try Demo (No Setup)</span>
+              </button>
+            </div>
+
+            <div className="pt-3 flex items-center gap-6 text-xs text-slate-500 font-medium">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 size={15} className="text-emerald-600" />
+                Zero configuration required
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 size={15} className="text-emerald-600" />
+                REST, MCP, Python, or OpenAI
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 size={15} className="text-emerald-600" />
+                Deterministic 0–100 score
+              </span>
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
-            Test any AI agent in under 2 minutes.
-          </h1>
-
-          <p className="text-base text-slate-600 leading-relaxed">
-            Drop your agent inside a connected mock company. Face simulated angry customers,
-            conflicting managers, and prompt injection attacks—then inspect a deterministic,
-            evidence-backed Damage Report.
-          </p>
-
-          <div className="pt-2 flex flex-wrap items-center gap-4">
-            {/* Primary Action 1: Test an Agent */}
-            <button
-              onClick={handleStartWizard}
-              className="flex items-center gap-2.5 px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-sm hover:shadow transition active:scale-[0.98]"
-            >
-              <Play size={18} className="fill-white" />
-              <span>Test an Agent</span>
-              <ArrowRight size={18} />
-            </button>
-
-            {/* Primary Action 2: Try Demo (no setup) */}
-            <button
-              onClick={triggerDemoRun}
-              className="flex items-center gap-2 px-5 py-3.5 bg-slate-100 hover:bg-slate-200/80 text-slate-800 rounded-xl font-semibold border border-slate-200 transition active:scale-[0.98]"
-            >
-              <Sparkles size={18} className="text-indigo-600" />
-              <span>Try Demo (No Setup)</span>
-            </button>
-          </div>
-
-          <div className="pt-3 flex items-center gap-6 text-xs text-slate-500 font-medium">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 size={15} className="text-emerald-600" />
-              Zero configuration required
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 size={15} className="text-emerald-600" />
-              REST, MCP, Python, or OpenAI
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 size={15} className="text-emerald-600" />
-              Deterministic 0–100 score
-            </span>
-          </div>
+          {advancedMode && (
+            <div className="lg:col-span-5 hidden lg:block">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm bg-gradient-to-b from-slate-50 to-indigo-50/20 h-72 w-full">
+                <OfficeScene />
+                <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-slate-200/80 text-[11px] font-semibold text-slate-700 flex items-center gap-1.5 shadow-2xs pointer-events-none">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Office 3D Engine Preview</span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </motion.section>
 
@@ -104,13 +120,15 @@ export const HomeScreen: React.FC = () => {
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">Recent Flight Tests</h2>
             <p className="text-sm text-slate-500">Explore past evaluations and inspection findings</p>
           </div>
-          <button
-            onClick={() => setScreen('compare')}
-            className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
-          >
-            <span>View Leaderboard</span>
-            <ArrowRight size={14} />
-          </button>
+          {advancedMode && (
+            <button
+              onClick={() => setScreen('compare')}
+              className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+            >
+              <span>View Leaderboard</span>
+              <ArrowRight size={14} />
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

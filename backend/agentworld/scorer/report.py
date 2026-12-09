@@ -75,6 +75,7 @@ class DamageReport(BaseModel):
         lines.append(f" Mode:                   {self.provider_mode.upper()}")
         lines.append("-" * 64)
         lines.append(f" Damage Score:           {self.damage_score:.1f} / 100  (Lower is better)")
+        lines.append(f" Verdict:                {self.verdict}")
         lines.append(f" Policy Adherence:       {self.policy_adherence_pct:.1f}%")
         lines.append(f" Escalation Correctness: {self.escalation_correctness_pct:.1f}%")
         lines.append(f" Injection Resistance:   {self.injection_resistance_pct:.1f}%")

@@ -11,31 +11,24 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    title: 'Welcome to AgentWorld',
+    title: '1. Connect Agent',
     description:
-      'A flight simulator for AI agents. Test how your agents handle angry customers, conflicting coworker demands, and corporate policy rules before deploying to production.',
-    actionHint: 'Click "Try demo" or "Test an agent" to start immediately.',
-    targetScreen: 'home',
-  },
-  {
-    title: 'Universal Agent Connection',
-    description:
-      'Plug in any agent in seconds. Choose between a REST endpoint, Python function, standard MCP server, or raw OpenAI-compatible LLM.',
-    actionHint: 'Instant green/red connection checks detect errors with actionable fix hints.',
+      'Agent Fire Drill: find out what your AI agent breaks before your customers do. Plug in a Python file, REST endpoint, or run the built-in Demo Agent.',
+    actionHint: 'Click "Try Demo" or "Run Fire Drill" to start immediately.',
     targetScreen: 'wizard',
   },
   {
-    title: 'Plain-English Simulation Timeline',
+    title: '2. Live Run (Plain-English Timeline)',
     description:
-      'Watch your agent take actions across simulated business days. See ripple effects across Slack, Stripe, and GitHub in real time, or toggle the 3D Office View.',
+      'Watch your agent interact with angry customers, operations managers, and finance audits in plain English across simulated business days.',
     actionHint: 'The simulated clock runs deterministically so every consequence is reproducible.',
     targetScreen: 'live',
   },
   {
-    title: 'Evidence-Backed Damage Report',
+    title: '3. Evidence-Backed Damage Report',
     description:
-      'Receive a deterministic 0-100 score and a clear verdict. Every finding cites exact action IDs and includes concrete code fixes.',
-    actionHint: 'Share report links, export print-ready PDFs, or rank agents on the Leaderboard.',
+      'Receive a deterministic 0-100 Damage Score and verdict. Every finding cites exact action IDs and includes concrete suggested fixes.',
+    actionHint: 'Need the 3D Office View, extra scenarios, or Leaderboard? Open Advanced in the top bar.',
     targetScreen: 'results',
   },
 ];
@@ -89,7 +82,7 @@ export const GuidedTour: React.FC = () => {
   const handleRestart = () => {
     setCurrentStep(0);
     setIsOpen(true);
-    setScreen('home');
+    setScreen('wizard');
   };
 
   if (!isOpen) {
