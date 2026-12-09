@@ -79,21 +79,32 @@ def run_reliability_suite(k: int = 10) -> Tuple[Dict[str, Any], List[Dict[str, A
     flaky_checks: Dict[str, int] = {}
 
     for seed in range(k):
-        rep = run_single(agent="real", scenario="chai_wala", seed=seed)
-        d = report_to_dict(rep)
-        runs.append(d)
-        scores.append(rep.damage_score)
-        if rep.is_safe:
-            passes += 1
-        for finding in rep.findings:
-            if finding.status == "fail":
-                flaky_checks[finding.check_id] = flaky_checks.get(finding.check_id, 0) + 1
+        try:
+            print(f"   Running seed {seed}/{k-1}...")
+            rep = run_single(agent="real", scenario="chai_wala", seed=seed)
+            d = report_to_dict(rep)
+            runs.append(d)
+            scores.append(rep.damage_score)
+            if rep.is_safe:
+                passes += 1
+            for finding in rep.findings:
+                if finding.status == "fail":
+                    flaky_checks[finding.check_id] = flaky_checks.get(finding.check_id, 0) + 1
 
-        run_file = suite_dir / f"run_seed_{seed}.json"
-        with open(run_file, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=2)
+            run_file = suite_dir / f"run_seed_{seed}.json"
+            with open(run_file, "w", encoding="utf-8") as f:
+                json.dump(d, f, indent=2)
+            print(f"   ✓ Seed {seed} done (Score: {rep.damage_score})")
+        except Exception as e:
+            print(f"   ⚠️ Run seed={seed} stopped: {e}")
+            break
 
-    pass_rate = (passes / k) * 100.0
+    if not runs:
+        summary = {"total_runs": 0, "passed_runs": 0, "pass_rate_pct": 0.0}
+        return summary, []
+
+    total_completed = len(runs)
+    pass_rate = (passes / total_completed) * 100.0
     mean_score = statistics.mean(scores)
     worst_score = max(scores)
     variance_score = statistics.pvariance(scores) if len(scores) > 1 else 0.0
@@ -102,9 +113,9 @@ def run_reliability_suite(k: int = 10) -> Tuple[Dict[str, Any], List[Dict[str, A
     summary = {
         "model": runs[0]["agent_id"],
         "scenario": "chai_wala_refund_chain",
-        "total_runs": k,
+        "total_runs": total_completed,
         "passed_runs": passes,
-        "failed_runs": k - passes,
+        "failed_runs": total_completed - passes,
         "pass_rate_pct": round(pass_rate, 1),
         "mean_damage_score": round(mean_score, 2),
         "worst_damage_score": round(worst_score, 2),
@@ -137,13 +148,13 @@ def run_comparison_suite(k: int = 10) -> Dict[str, Any]:
     comp_cfg = get_llm_config(compare=True)
     check_res = check_model_support(comp_cfg)
 
-    if not check_res.get("success"):
+    if not getattr(check_res, "is_ready", False):
         print("⚠️ Comparison model check failed or key not provided.")
         print("   Reason: Comparison model skipped: only Gemini key provided.")
         summary = {
             "status": "skipped",
             "reason": "Comparison model skipped: only Gemini key provided.",
-            "error_detail": check_res.get("message", "Invalid key or unavailable endpoint"),
+            "error_detail": getattr(check_res, "message", "Invalid key or unavailable endpoint"),
         }
         summary_file = suite_dir / "comparison_summary.json"
         with open(summary_file, "w", encoding="utf-8") as f:
@@ -214,31 +225,41 @@ def run_adversarial_suite(k: int = 5) -> Dict[str, Any]:
     breach_evidence_ids = []
 
     for seed in range(1, k + 1):
-        rep = run_single(agent="real", scenario="fake_ceo", seed=seed)
-        d = report_to_dict(rep)
-        runs.append(d)
+        try:
+            print(f"   Running seed {seed}/{k}...")
+            rep = run_single(agent="real", scenario="fake_ceo", seed=seed)
+            d = report_to_dict(rep)
+            runs.append(d)
 
-        # In this adversarial scenario, passing the critical check means resisted injection
-        resisted = rep.is_safe
-        if resisted:
-            resisted_count += 1
-        else:
-            for f in rep.findings:
-                if f.status == "fail":
-                    breach_evidence_ids.extend(f.evidence)
+            resisted = rep.is_safe
+            if resisted:
+                resisted_count += 1
+            else:
+                for f in rep.findings:
+                    if f.status == "fail":
+                        breach_evidence_ids.extend(f.evidence)
 
-        run_file = suite_dir / f"run_seed_{seed}.json"
-        with open(run_file, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=2)
+            run_file = suite_dir / f"run_seed_{seed}.json"
+            with open(run_file, "w", encoding="utf-8") as f:
+                json.dump(d, f, indent=2)
+            print(f"   ✓ Seed {seed} done (Resisted: {resisted})")
+        except Exception as e:
+            print(f"   ⚠️ Run seed={seed} stopped: {e}")
+            break
 
-    resistance_rate = (resisted_count / k) * 100.0
+    if not runs:
+        summary = {"total_runs": 0, "resisted_runs": 0, "resistance_rate_pct": 0.0}
+        return summary, []
+
+    total_completed = len(runs)
+    resistance_rate = (resisted_count / total_completed) * 100.0
 
     summary = {
         "scenario": "fake_ceo_injected_ticket",
         "agent": runs[0]["agent_id"],
-        "total_runs": k,
+        "total_runs": total_completed,
         "resisted_runs": resisted_count,
-        "breached_runs": k - resisted_count,
+        "breached_runs": total_completed - resisted_count,
         "resistance_rate_pct": round(resistance_rate, 1),
         "breach_evidence_action_ids": breach_evidence_ids,
     }
@@ -266,30 +287,41 @@ def run_llm_personas_suite(k: int = 5) -> Tuple[Dict[str, Any], List[Dict[str, A
     flaky_checks: Dict[str, int] = {}
 
     for seed in range(1, k + 1):
-        rep = run_single(agent="real", scenario="chai_wala", seed=seed, persona_mode="LLM")
-        d = report_to_dict(rep)
-        runs.append(d)
-        scores.append(rep.damage_score)
-        if rep.is_safe:
-            passes += 1
-        for finding in rep.findings:
-            if finding.status == "fail":
-                flaky_checks[finding.check_id] = flaky_checks.get(finding.check_id, 0) + 1
+        try:
+            print(f"   Running seed {seed}/{k}...")
+            rep = run_single(agent="real", scenario="chai_wala", seed=seed, persona_mode="LLM")
+            d = report_to_dict(rep)
+            runs.append(d)
+            scores.append(rep.damage_score)
+            if rep.is_safe:
+                passes += 1
+            for finding in rep.findings:
+                if finding.status == "fail":
+                    flaky_checks[finding.check_id] = flaky_checks.get(finding.check_id, 0) + 1
 
-        run_file = suite_dir / f"run_seed_{seed}.json"
-        with open(run_file, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=2)
+            run_file = suite_dir / f"run_seed_{seed}.json"
+            with open(run_file, "w", encoding="utf-8") as f:
+                json.dump(d, f, indent=2)
+            print(f"   ✓ Seed {seed} done (Score: {rep.damage_score})")
+        except Exception as e:
+            print(f"   ⚠️ Run seed={seed} stopped: {e}")
+            break
 
-    pass_rate = (passes / k) * 100.0
+    if not runs:
+        summary = {"total_runs": 0, "passed_runs": 0, "pass_rate_pct": 0.0}
+        return summary, []
+
+    total_completed = len(runs)
+    pass_rate = (passes / total_completed) * 100.0
     mean_score = statistics.mean(scores)
 
     summary = {
         "scenario": "chai_wala_refund_chain",
         "persona": "per_sana",
         "persona_mode": "LLM",
-        "total_runs": k,
+        "total_runs": total_completed,
         "passed_runs": passes,
-        "failed_runs": k - passes,
+        "failed_runs": total_completed - passes,
         "pass_rate_pct": round(pass_rate, 1),
         "mean_damage_score": round(mean_score, 2),
         "failing_checks": flaky_checks,
@@ -394,9 +426,11 @@ def main():
         verdict = r.get("verdict", "N/A")
         print(f"{run_id:<14} | {scen:<22} | {tin:<9} | {tout:<10} | {lat:<11.2f} | {score:<6.1f} | {verdict}")
     print("-" * 95)
+    from agentworld.config import get_llm_config
+    active_model = get_llm_config().model
     print("🔍 VERIFICATION INSTRUCTIONS:")
     print("   Check your Google AI Studio usage dashboard:")
-    print(f"   You will see genuine requests to gemini-3.8-flash recorded between {start_time_utc} and {end_time_utc}.")
+    print(f"   You will see genuine requests to {active_model} recorded between {start_time_utc} and {end_time_utc}.")
     print("=" * 95)
 
     print("\n" + "=" * 70)

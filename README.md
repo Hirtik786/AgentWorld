@@ -33,24 +33,7 @@ AgentWorld drops your AI agent inside a fake, connected company (Slack, Stripe, 
 ```bash
 pip install agentworld          # or from source: pip install -e ./backend
 agentworld demo                 # zero API keys, zero config (chai_wala)
-agentworld run examples/bad_agent.py
-```
-
-## Test Gemini in 5 Minutes (Real Model)
-
-Test Google Gemini (`gemini-3.5-flash-lite`, `gemini-2.5-flash`, etc.) with real tool calling on the flagship scenario:
-
-```bash
-# 1. Set your Gemini API key (or place in .env)
-export LLM_API_KEY="AIzaSyYourGeminiApiKeyHere"
-export LLM_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
-export LLM_MODEL="gemini-3.5-flash-lite"
-
-# 2. Verify model connection & tool-calling capability
-agentworld models check
-
-# 3. Flight-test Gemini against Chai Wala Online and inspect the Damage Report
-agentworld run --agent real --scenario chai_wala
+agentworld run my_agent.py      # try: agentworld run examples/bad_agent.py
 ```
 
 Or launch the 3-screen Web UI (**Connect Agent → Live Run → Damage Report**) with `agentworld serve --port 8000` (`http://localhost:8000`). Use the **Advanced** menu in the top bar for the 3D Office View, extra scenarios, and Leaderboard.

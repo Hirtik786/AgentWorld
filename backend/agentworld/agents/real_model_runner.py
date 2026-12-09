@@ -59,7 +59,8 @@ def load_real_model_prompt() -> Tuple[str, str]:
 # Cost per 1M tokens (USD)
 PRICING_TABLE = {
     "gpt-4o-mini": {"input": 0.15, "output": 0.60},
-    "gemini-1.5-flash": {"input": 0.075, "output": 0.30},
+    "gemini-2.5-flash": {"input": 0.15, "output": 0.60},
+    "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
     "gpt-4o": {"input": 2.50, "output": 10.00},
     "claude-3-5-sonnet": {"input": 3.00, "output": 15.00},
     "claude-3-haiku": {"input": 0.25, "output": 1.25},

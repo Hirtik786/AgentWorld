@@ -28,13 +28,19 @@ Besides the Python file runner (`agentworld run my_agent.py`) and REST `POST /ac
 
 ### Testing a Real Model via `.env`
 
-1. Copy `.env.example` to `.env` and configure `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` (plus optional `LLM_COMPARE_*` and `LLM_MAX_COST`).
+1. Copy `.env.example` to `.env` and configure `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` (plus optional `LLM_COMPARE_*` and `LLM_MAX_COST`). For example, with Google Gemini's OpenAI-compatible endpoint:
+   ```bash
+   export LLM_API_KEY="AIzaSyYourGeminiApiKeyHere"
+   export LLM_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
+   export LLM_MODEL="gemini-2.5-flash"
+   ```
 2. Verify connectivity, latency, and tool-calling support:
    ```bash
    agentworld models check
    ```
-3. Run the multi-seed benchmark suites:
+3. Run a single real-model fire drill or the multi-seed benchmark suites:
    ```bash
+   agentworld run --agent real --scenario chai_wala
    python scripts/run_real_benchmarks.py
    ```
 

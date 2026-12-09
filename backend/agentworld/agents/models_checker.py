@@ -277,7 +277,7 @@ def _check_openai_compatible_model(config: LLMConfig) -> ModelCheckResult:
             message=f"Model returned plain text ('{content[:80]}...') instead of invoking ping_tool.",
             fix_hint=(
                 f"Model '{config.model}' does not support or ignored tool-calling. "
-                "Switch to a tool-calling capable model (e.g. gpt-4o, gpt-4o-mini, gemini-1.5-flash, llama-3.1-70b)."
+                "Switch to a tool-calling capable model (e.g. gpt-4o, gpt-4o-mini, gemini-2.5-flash, llama-3.1-70b)."
             ),
             raw_response=res_json,
         )

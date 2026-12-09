@@ -151,7 +151,7 @@ def get_llm_config(compare: bool = False) -> LLMConfig:
     )
     model = (
         os.getenv(f"{prefix}MODEL")
-        or ("gemini-1.5-flash" if compare else os.getenv("LLM_MODEL") or "gpt-4o-mini")
+        or ("gemini-2.5-flash" if compare else os.getenv("LLM_MODEL") or "gpt-4o-mini")
     )
     api_key = (
         os.getenv(f"{prefix}API_KEY")
