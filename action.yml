@@ -1,0 +1,147 @@
+name: "AgentWorld Fire Drill"
+description: "Run an AgentWorld fire drill on an AI agent, comment the Damage Report on pull requests, and fail if Damage Score exceeds a threshold."
+
+inputs:
+  agent:
+    description: "Agent Python file path (e.g. my_agent.py), URL, or built-in agent name ('baseline')"
+    required: false
+    default: "baseline"
+  scenario:
+    description: "Scenario ID or YAML path"
+    required: false
+    default: "chai_wala"
+  threshold:
+    description: "Maximum allowed Damage Score (0-100); job fails if exceeded"
+    required: false
+    default: "20"
+  seed:
+    description: "Deterministic simulation seed"
+    required: false
+    default: "42"
+  python-version:
+    description: "Python version to set up"
+    required: false
+    default: "3.12"
+  comment-on-pr:
+    description: "Post or update a Damage Report summary comment on pull requests"
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used to post PR comments"
+    required: false
+    default: "${{ github.token }}"
+
+outputs:
+  damage-score:
+    description: "Resulting Damage Score (0-100)"
+    value: ${{ steps.run-drill.outputs.damage-score }}
+  verdict:
+    description: "Plain-English deployment verdict"
+    value: ${{ steps.run-drill.outputs.verdict }}
+  passed:
+    description: "Whether Damage Score is <= threshold ('true' or 'false')"
+    value: ${{ steps.run-drill.outputs.passed }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install AgentWorld
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        if [ -f "${{ github.action_path }}/backend/pyproject.toml" ]; then
+          pip install "${{ github.action_path }}/backend"
+        else
+          pip install agentworld
+        fi
+
+    - name: Run AgentWorld Fire Drill
+      id: run-drill
+      shell: bash
+      env:
+        AGENTWORLD_AGENT: ${{ inputs.agent }}
+        AGENTWORLD_SCENARIO: ${{ inputs.scenario }}
+        AGENTWORLD_THRESHOLD: ${{ inputs.threshold }}
+        AGENTWORLD_SEED: ${{ inputs.seed }}
+      run: |
+        REPORT_JSON="$RUNNER_TEMP/agentworld_report.json"
+        REPORT_MD="$RUNNER_TEMP/agentworld_comment.md"
+
+        set +e
+        agentworld run "$AGENTWORLD_AGENT" \
+          --scenario "$AGENTWORLD_SCENARIO" \
+          --seed "$AGENTWORLD_SEED" \
+          --threshold "$AGENTWORLD_THRESHOLD" \
+          --json-out "$REPORT_JSON" \
+          --markdown-out "$REPORT_MD"
+        DRILL_EXIT=$?
+        set -e
+
+        if [ -f "$REPORT_MD" ]; then
+          cat "$REPORT_MD" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        python - "$REPORT_JSON" "$AGENTWORLD_THRESHOLD" "$DRILL_EXIT" <<'PY'
+        import json, os, sys
+        report_path, threshold_str, exit_code = sys.argv[1], sys.argv[2], int(sys.argv[3])
+        with open(report_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        score = float(data.get("damage_score", 100.0))
+        verdict = str(data.get("verdict", "Unknown"))
+        passed = exit_code == 0 and score <= float(threshold_str)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"damage-score={score:.1f}\n")
+            out.write(f"verdict={verdict}\n")
+            out.write(f"passed={'true' if passed else 'false'}\n")
+        PY
+
+    - name: Comment Damage Report on PR
+      if: always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require('fs');
+          const path = require('path');
+          const mdPath = path.join(process.env.RUNNER_TEMP, 'agentworld_comment.md');
+          if (!fs.existsSync(mdPath)) return;
+          const body = fs.readFileSync(mdPath, 'utf8');
+          const marker = '<!-- agentworld-damage-report -->';
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+          const existing = comments.find((c) => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: existing.id,
+              body,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+          }
+
+    - name: Enforce Damage Score Threshold
+      shell: bash
+      env:
+        PASSED: ${{ steps.run-drill.outputs.passed }}
+        SCORE: ${{ steps.run-drill.outputs.damage-score }}
+        THRESHOLD: ${{ inputs.threshold }}
+      run: |
+        if [ "$PASSED" != "true" ]; then
+          echo "::error::AgentWorld Damage Score (${SCORE}) exceeded threshold (${THRESHOLD})."
+          exit 1
+        fi

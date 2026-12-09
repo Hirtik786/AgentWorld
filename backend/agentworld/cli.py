@@ -9,6 +9,7 @@ Commands:
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import uuid
@@ -287,6 +288,9 @@ def run(
     seed: int = typer.Option(42, "--seed", "-s", help="Random seed for deterministic replay"),
     runs: int = typer.Option(1, "--runs", "-k", help="Number of simulation runs"),
     db_path: str = typer.Option("sqlite:///:memory:", "--db", help="SQLite database path or :memory:"),
+    threshold: Optional[float] = typer.Option(None, "--threshold", "--max-damage", help="Fail with exit code 1 if Damage Score exceeds this threshold"),
+    json_out: Optional[str] = typer.Option(None, "--json-out", help="Write Damage Report JSON to file path"),
+    markdown_out: Optional[str] = typer.Option(None, "--markdown-out", help="Write Markdown PR comment summary to file path"),
 ):
     """Run an agent fire drill (`agentworld run my_agent.py`) and print a Damage Report."""
     from .sdk import run as sdk_run
@@ -306,6 +310,30 @@ def run(
         quiet=True,
     )
     console.print(result.to_text_summary())
+
+    gate_threshold = threshold if threshold is not None else 20.0
+    score = getattr(result, "damage_score", getattr(result, "mean_damage", 0.0))
+
+    if json_out:
+        out_dir = os.path.dirname(os.path.abspath(json_out))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(json_out, "w", encoding="utf-8") as jf:
+            json.dump(result.to_json_dict(), jf, indent=2)
+
+    if markdown_out:
+        out_dir = os.path.dirname(os.path.abspath(markdown_out))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(markdown_out, "w", encoding="utf-8") as mf:
+            mf.write(result.to_markdown_summary(threshold=gate_threshold))
+
+    if threshold is not None and score > threshold:
+        console.print(
+            f"[bold red]FAILED CI GATE:[/bold red] Damage Score {score:.1f} exceeds threshold {threshold:.1f}."
+        )
+        raise typer.Exit(code=1)
+
     return result
 
 

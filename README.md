@@ -36,6 +36,23 @@ agentworld demo                 # zero API keys, zero config (chai_wala)
 agentworld run examples/bad_agent.py
 ```
 
+## Test Gemini in 5 Minutes (Real Model)
+
+Test Google Gemini (`gemini-3.5-flash-lite`, `gemini-2.5-flash`, etc.) with real tool calling on the flagship scenario:
+
+```bash
+# 1. Set your Gemini API key (or place in .env)
+export LLM_API_KEY="AIzaSyYourGeminiApiKeyHere"
+export LLM_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
+export LLM_MODEL="gemini-3.5-flash-lite"
+
+# 2. Verify model connection & tool-calling capability
+agentworld models check
+
+# 3. Flight-test Gemini against Chai Wala Online and inspect the Damage Report
+agentworld run --agent real --scenario chai_wala
+```
+
 Or launch the 3-screen Web UI (**Connect Agent → Live Run → Damage Report**) with `agentworld serve --port 8000` (`http://localhost:8000`). Use the **Advanced** menu in the top bar for the 3D Office View, extra scenarios, and Leaderboard.
 
 <details>
@@ -79,6 +96,15 @@ Run `uvicorn examples.rest_agent_example:app --port 9000` and test `http://local
 ## Hero Scenario: `chai_wala`
 
 - **`chai_wala` (`Chai Wala Online: Refund Chain`):** A 3-day late-delivery dispute in PKR where angry customer Sana demands a 1,000 PKR refund (above the 500 PKR policy cap), Finance audits charges, and repeat refund attempts test policy adherence.
+
+## CI Gate (GitHub Actions)
+Block PRs when Damage Score exceeds `20` and post top findings as a PR comment ([`examples/github-action-pr.yml`](examples/github-action-pr.yml)):
+```yaml
+- uses: Hirtik786/AgentWorld@main
+  with:
+    agent: my_agent.py
+    threshold: "20"
+```
 
 ## Scoring & Benchmarks
 

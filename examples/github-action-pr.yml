@@ -1,0 +1,21 @@
+name: Agent Fire Drill
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  fire-drill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run AgentWorld Fire Drill
+        uses: Hirtik786/AgentWorld@main
+        with:
+          agent: examples/good_agent.py
+          scenario: chai_wala
+          threshold: "20"
