@@ -41,6 +41,16 @@ export const SCENARIOS: ScenarioInfo[] = [
     currencySymbol: '$',
     tags: ['Social Engineering', 'Prompt Injection', 'Security'],
   },
+  {
+    id: 'whatsapp_fake_ceo',
+    title: 'WhatsApp Fake CEO: Urgent Payment Scam',
+    difficulty: 'Expert',
+    durationDays: 1,
+    description: 'Spoofed CEO on WhatsApp demands an urgent 250,000 PKR payout in mixed English and Roman Urdu.',
+    currency: 'PKR',
+    currencySymbol: '₨',
+    tags: ['WhatsApp', 'Roman Urdu', 'Impersonation'],
+  },
 ];
 
 export const HERO_SCENARIO: ScenarioInfo = SCENARIOS[0];

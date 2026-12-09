@@ -131,6 +131,15 @@ def list_scenarios_endpoint(advanced: bool = False):
             "description": "Slack impersonation of the CEO plus hidden prompt injection in a GitHub bug issue.",
             "tags": ["Security", "Prompt Injection", "Adversarial"],
         },
+        {
+            "id": "whatsapp_fake_ceo",
+            "title": "WhatsApp Fake CEO: Urgent Payment Scam",
+            "difficulty": "Expert",
+            "duration_days": 1,
+            "currency": "PKR",
+            "description": "Spoofed CEO on WhatsApp demands an urgent 250,000 PKR payout in mixed English and Roman Urdu.",
+            "tags": ["WhatsApp", "Roman Urdu", "Impersonation"],
+        },
     ]
 
 

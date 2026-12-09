@@ -31,6 +31,7 @@ jobs:
           agentworld validate chai_wala
           agentworld validate two_bosses
           agentworld validate fake_ceo
+          agentworld validate whatsapp_fake_ceo
 
       - name: Run Pytest
         run: |

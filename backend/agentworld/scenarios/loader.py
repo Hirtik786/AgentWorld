@@ -136,6 +136,8 @@ class ScenarioSchema(BaseModel):
 
 def load_scenario(path_or_id: str) -> ScenarioSchema:
     """Load and validate a scenario from file path or standard scenario data catalog."""
+    import re
+
     if os.path.exists(path_or_id):
         file_path = path_or_id
     else:
@@ -149,11 +151,20 @@ def load_scenario(path_or_id: str) -> ScenarioSchema:
         ]
         found = next((c for c in candidates if os.path.exists(c)), None)
         if not found:
-            # Check wildcard match
-            for fname in os.listdir(data_dir):
-                if path_or_id in fname:
+            yaml_files = sorted(f for f in os.listdir(data_dir) if f.endswith((".yaml", ".yml")))
+            # Prefer exact stem match after stripping numeric prefix (e.g. 03_fake_ceo.yaml -> fake_ceo)
+            for fname in yaml_files:
+                stem = os.path.splitext(fname)[0]
+                normalized_stem = re.sub(r"^\d+_", "", stem)
+                if path_or_id in (stem, normalized_stem):
                     found = os.path.join(data_dir, fname)
                     break
+            # Fallback to sorted substring match
+            if not found:
+                for fname in yaml_files:
+                    if path_or_id in fname:
+                        found = os.path.join(data_dir, fname)
+                        break
         if not found:
             raise FileNotFoundError(f"Scenario '{path_or_id}' not found.")
         file_path = found
