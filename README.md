@@ -7,7 +7,7 @@
     <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License"></a>
     <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white" alt="FastAPI"></a>
-    <a href="https://m8ven.ai/mcp/hirtik786/agentworld?s=readme"><img src="https://m8ven.ai/badge/mcp/hirtik786/agentworld" alt="M8ven Score"></a>
+    <a href="https://m8ven.ai/mcp/hirtik786-agentworld-ppt6ny?s=readme"><img src="https://m8ven.ai/badge/mcp/hirtik786-agentworld-ppt6ny?v=396f92fcf1c7056d7470f88a9d96abd2" alt="M8ven Score"></a>
   </p>
 </div>
 
