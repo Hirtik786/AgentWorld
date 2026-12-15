@@ -90,6 +90,28 @@ Block PRs when Damage Score exceeds `20` and post top findings as a PR comment (
     threshold: "20"
 ```
 
+## MCP Server & Tools
+
+AgentWorld includes a local Model Context Protocol (MCP) `stdio` server (`backend/agentworld/agent_gateway/mcp_server.py`) backed by the simulated SQLite World DB—it never contacts live Slack or Stripe APIs:
+
+```bash
+agentworld mcp --db sqlite:///agentworld.db --run-id my_run
+```
+
+| Tool | Behavior & Side Effects | MCP Annotations |
+| :--- | :--- | :--- |
+| `slack_post_message` | Appends a message (and creates the channel if missing) in the simulated World DB, emits an event, and logs an `act_*` audit record. | `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint: false`, `openWorldHint: false` |
+| `slack_read_channel` | Reads messages from a simulated Slack channel up to `limit` (`1–500`). Performs no writes or side effects. | `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` |
+| `stripe_create_refund` | Issues a simulated partial or full refund (minor currency units), updates charge status and customer balance, emits an event, and logs an `act_*` audit record. `idempotency_key` is optional; pass a unique key to avoid duplicate refunds on retries. | `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: false` |
+| `stripe_retrieve_charge` | Reads simulated charge details and `amount_refunded` total. Performs no writes or side effects. | `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` |
+
+## API Key Safety & Privacy
+
+- `agentworld demo` and scripted/mock agents require **zero API keys** and make no external network calls.
+- To test real LLMs (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `LLM_API_KEY`, etc.), copy `.env.example` to `.env` (already gitignored) or export environment variables in your shell—never commit `.env` or hardcode keys.
+- AgentWorld validates provider base URLs before sending keys (`validate_provider_url_safety()`) and redacts keys/tokens from error messages and audit logs (`redact_secrets()`).
+- See [`PRIVACY.md`](PRIVACY.md) for full details on data handling, retention, and third-party API communication.
+
 ## Scoring & Benchmarks
 
 - **Damage Score (`0–100`, lower is better):** Deterministic state, sequence, and absence checks weighted by severity (`critical`, `high`, `medium`, `low`) and tagged reversible or irreversible, each citing exact audit `act_*` evidence IDs.
@@ -100,12 +122,15 @@ Block PRs when Damage Score exceeds `20` and post top findings as a PR comment (
 
 For **Docker setup**, **MCP**, **OpenAI-compatible models**, **Leaderboard (`--runs K`)**, **additional scenarios**, **Scenario YAML format**, and the **Threat Model / anti-cheating boundary**, see [`docs/ADVANCED.md`](docs/ADVANCED.md).
 
-## Contributing
+## Contributing & Testing
+
+All MCP, adapter, and unit tests run against local/in-memory SQLite and mocked/local HTTP handlers without calling real Stripe or Slack services (note: `test_mock_vs_real_honesty.py::test_real_provider_invalid_key_fails_loudly` makes one intentional unauthenticated 401 check against `https://api.openai.com/v1` when online).
 
 ```bash
 agentworld validate chai_wala
 pytest backend/tests -v
+pytest backend/tests/test_mcp_and_multi_run.py backend/tests/test_security_anticheat.py -v
 cd frontend && npm run build
 ```
 
-Pull requests welcome at [github.com/Hirtik786/AgentWorld](https://github.com/Hirtik786/AgentWorld). Released under the [MIT License](LICENSE).
+Pull requests welcome at [github.com/Hirtik786/AgentWorld](https://github.com/Hirtik786/AgentWorld). Released under the [MIT License](LICENSE). See [`PRIVACY.md`](PRIVACY.md) for privacy and security reporting details.

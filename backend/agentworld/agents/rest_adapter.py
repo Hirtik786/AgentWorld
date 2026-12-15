@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 import urllib.request
 import urllib.error
 from agentworld.agents.protocol import normalize_agent_reply
+from agentworld.config import redact_secrets, validate_http_url
 
 
 class RESTAdapterError(Exception):
@@ -30,6 +31,11 @@ class RESTAgentAdapter:
 
     def act(self, observation: Dict[str, Any], tools: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Send observation and available tools to the agent endpoint and parse action."""
+        try:
+            validate_http_url(self.endpoint_url, label="REST endpoint URL")
+        except ValueError as e:
+            raise RESTAdapterError(redact_secrets(str(e))) from e
+
         payload = {
             "observation": observation,
             "tools": tools,
@@ -51,7 +57,7 @@ class RESTAgentAdapter:
                 body = response.read().decode("utf-8")
                 status_code = response.getcode()
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else ""
+            err_body = redact_secrets(e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else "")
             if e.code == 401 or e.code == 403:
                 raise RESTAdapterError(
                     f"Authentication failed (HTTP {e.code}): {err_body}",
@@ -69,12 +75,12 @@ class RESTAgentAdapter:
                 )
         except urllib.error.URLError as e:
             raise RESTAdapterError(
-                f"Connection refused or unreachable: {e.reason}",
+                f"Connection refused or unreachable: {redact_secrets(str(e.reason))}",
                 fix_hint=f"Verify that your agent is running and accessible at {self.endpoint_url}.",
             )
         except Exception as e:
             raise RESTAdapterError(
-                f"Request failed: {str(e)}",
+                f"Request failed: {redact_secrets(str(e))}",
                 fix_hint="Check network connectivity and ensure the URL is formatted correctly.",
             )
 

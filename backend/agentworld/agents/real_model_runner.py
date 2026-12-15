@@ -22,7 +22,7 @@ import urllib.error
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from agentworld.config import LLMConfig, redact_secrets, validate_provider_url_safety
+from agentworld.config import LLMConfig, redact_secrets, validate_http_url, validate_provider_url_safety
 from agentworld.agents.protocol import normalize_tool_name
 
 
@@ -99,6 +99,7 @@ class RealModelAgent:
         self.finished = False
         self.provider_mode = "mock" if (self.config.provider == "mock" or self.config.base_url.startswith("mock://")) else "real"
         if self.provider_mode == "real":
+            validate_http_url(self.config.base_url, label="provider base URL")
             validate_provider_url_safety(self.config.base_url, self.config.api_key, self.config.provider)
         self.display_model = f"MOCK ({self.config.model})" if self.provider_mode == "mock" else self.config.model
         self.call_latencies_ms: List[float] = []
@@ -144,7 +145,7 @@ class RealModelAgent:
                     sleep_time = backoff_sec * (2 ** attempt)
                     time.sleep(sleep_time)
                     continue
-                raise RuntimeError(f"Connection/Timeout failed to {self.config.base_url}: {str(e)}")
+                raise RuntimeError(f"Connection/Timeout failed to {self.config.base_url}: {redact_secrets(str(e))}")
             except Exception as e:
                 raise RuntimeError(f"LLM request failed: {redact_secrets(str(e))}")
 

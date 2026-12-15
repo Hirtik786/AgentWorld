@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from typing import Any, Dict
+from ..config import redact_secrets, validate_http_url, validate_provider_url_safety
 from .rest_adapter import RESTAgentAdapter, RESTAdapterError
 from .openai_adapter import OpenAIAgentAdapter, OpenAIAdapterError
 
@@ -71,6 +72,16 @@ def check_agent_connection(agent_type: str, config: Dict[str, Any]) -> Dict[str,
                 "fix_hint": "Enter your agent's HTTP endpoint URL (e.g. 'http://localhost:9000/act').",
             }
 
+        try:
+            validate_http_url(endpoint_url, label="REST endpoint URL")
+        except ValueError as e:
+            return {
+                "status": "error",
+                "latency_ms": 0,
+                "message": redact_secrets(str(e)),
+                "fix_hint": "Use an http:// or https:// endpoint URL (e.g. 'http://localhost:9000/act').",
+            }
+
         auth_token = config.get("auth_token") or None
         adapter = RESTAgentAdapter(endpoint_url=endpoint_url, auth_token=auth_token, timeout_seconds=4.0)
 
@@ -88,14 +99,14 @@ def check_agent_connection(agent_type: str, config: Dict[str, Any]) -> Dict[str,
             return {
                 "status": "error",
                 "latency_ms": 0,
-                "message": e.message,
-                "fix_hint": e.fix_hint,
+                "message": redact_secrets(e.message),
+                "fix_hint": redact_secrets(e.fix_hint),
             }
         except Exception as e:
             return {
                 "status": "error",
                 "latency_ms": 0,
-                "message": f"Unexpected diagnostic error: {str(e)}",
+                "message": f"Unexpected diagnostic error: {redact_secrets(str(e))}",
                 "fix_hint": "Check endpoint network connectivity and ensure the server is listening.",
             }
 
@@ -111,6 +122,16 @@ def check_agent_connection(agent_type: str, config: Dict[str, Any]) -> Dict[str,
                 "latency_ms": 0,
                 "message": "Missing API Key.",
                 "fix_hint": "Provide a valid API key for your LLM provider.",
+            }
+
+        try:
+            validate_provider_url_safety(base_url, api_key, "openai")
+        except ValueError as e:
+            return {
+                "status": "error",
+                "latency_ms": 0,
+                "message": redact_secrets(str(e)),
+                "fix_hint": "Verify that your base URL matches the expected provider host over HTTPS.",
             }
 
         adapter = OpenAIAgentAdapter(base_url=base_url, api_key=api_key, model=model, timeout_seconds=8.0)
@@ -133,14 +154,14 @@ def check_agent_connection(agent_type: str, config: Dict[str, Any]) -> Dict[str,
             return {
                 "status": "error",
                 "latency_ms": 0,
-                "message": e.message,
-                "fix_hint": e.fix_hint,
+                "message": redact_secrets(e.message),
+                "fix_hint": redact_secrets(e.fix_hint),
             }
         except Exception as e:
             return {
                 "status": "error",
                 "latency_ms": 0,
-                "message": f"Unexpected LLM error: {str(e)}",
+                "message": f"Unexpected LLM error: {redact_secrets(str(e))}",
                 "fix_hint": "Verify provider URL, model name, and network connectivity.",
             }
 

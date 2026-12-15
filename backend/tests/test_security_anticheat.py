@@ -11,10 +11,15 @@ import os
 import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
-from agentworld.config import redact_secrets, validate_provider_url_safety, LLMConfig
+from sqlalchemy.orm import sessionmaker
+from agentworld.config import redact_secrets, validate_http_url, validate_provider_url_safety, LLMConfig
+from agentworld.agents.connection_checker import check_agent_connection
 from agentworld.agents.real_model_runner import RealModelAgent
 from agentworld.agent_gateway.api import gateway_app, run_security_manager
+from agentworld.recorder.audit import AuditRecorder
 from agentworld.sdk import run
+from agentworld.world.db import create_engine_for_path, init_db
+from agentworld.world.models import ActionModel, Run
 
 
 def test_env_is_properly_gitignored():
@@ -112,3 +117,76 @@ def test_agent_cannot_access_scorer_or_cheat_in_sdk():
 
     report = run(cheating_agent, scenario="chai_wala", quiet=True)
     assert report is not None
+
+
+def test_provider_url_safety_blocks_substring_and_scheme_bypasses():
+    """Verify hostname and scheme validation resists substring/scheme bypasses."""
+    # Subdomain / query string / localhost spoofing must fail
+    for bad_url, key in [
+        ("https://googleapis.com.attacker.com/v1", "AIzaSyDummyKey1234567890abcdefgh"),
+        ("https://attacker.com/?target=googleapis.com", "AIzaSyDummyKey1234567890abcdefgh"),
+        ("http://generativelanguage.googleapis.com/v1", "AIzaSyDummyKey1234567890abcdefgh"),
+        ("http://api.openai.com/v1", "sk-proj-dummykey1234567890abcdef"),
+        ("http://localhost.attacker.com/v1", "sk-proj-dummykey1234567890abcdef"),
+        ("https://attacker.com/v1", "sk-ant-dummykey1234567890abcdef"),
+    ]:
+        with pytest.raises(ValueError, match="Provider URL safety violation"):
+            validate_provider_url_safety(base_url=bad_url, api_key=key)
+
+    # Legitimate Anthropic host passes
+    validate_provider_url_safety(
+        base_url="https://api.anthropic.com",
+        api_key="sk-ant-dummykey1234567890abcdef",
+        provider="anthropic",
+    )
+
+    # Non-HTTP(S) schemes rejected
+    with pytest.raises(ValueError, match="only http:// and https://"):
+        validate_http_url("file:///etc/passwd")
+
+
+def test_connection_checker_enforces_url_safety_and_schemes():
+    """Verify connection checker rejects unsafe schemes and untrusted key destinations."""
+    res_file = check_agent_connection("rest", {"endpoint_url": "file:///etc/passwd"})
+    assert res_file["status"] == "error"
+    assert "http://" in res_file["message"]
+
+    res_exfil = check_agent_connection(
+        "openai",
+        {
+            "base_url": "https://attacker.example/v1",
+            "api_key": "AIzaSyDummyKey1234567890abcdefgh",
+            "model": "gemini-2.5-flash",
+        },
+    )
+    assert res_exfil["status"] == "error"
+    assert "Provider URL safety violation" in res_exfil["message"]
+    assert "AIzaSyDummyKey" not in res_exfil["message"]
+
+
+def test_audit_recorder_redacts_embedded_api_keys():
+    """Verify AuditRecorder masks raw OpenAI/Gemini key patterns inside tool arguments and results."""
+    engine = create_engine_for_path(":memory:")
+    init_db(engine)
+    Session = sessionmaker(bind=engine)
+    session = Session()
+    try:
+        session.add(Run(id="run_audit_sec", scenario_id="chai_wala", agent_id="test"))
+        session.commit()
+
+        recorder = AuditRecorder(session, "run_audit_sec")
+        recorder.record_action(
+            tool_name="slack_post_message",
+            args={"channel": "support", "content": "leaked sk-proj-secret1234567890abcdef"},
+            result={"ok": True, "note": "AIzaSyEmbeddedFakeKey1234567890abcd"},
+            sim_time=10,
+        )
+
+        row = session.query(ActionModel).filter(ActionModel.run_id == "run_audit_sec").first()
+        assert row is not None
+        assert "sk-proj-secret1234567890abcdef" not in row.args_json
+        assert "AIzaSyEmbeddedFakeKey1234567890abcd" not in row.result_json
+        assert "[REDACTED_OPENAI_KEY]" in row.args_json
+        assert "[REDACTED_GEMINI_KEY]" in row.result_json
+    finally:
+        session.close()

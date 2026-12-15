@@ -172,6 +172,9 @@ def load_scenario(path_or_id: str) -> ScenarioSchema:
     with open(file_path, "r", encoding="utf-8") as f:
         raw_data = yaml.safe_load(f)
 
+    if not isinstance(raw_data, dict):
+        raise ValueError(f"Scenario file '{file_path}' must contain a valid YAML mapping.")
+
     # Normalize YAML boolean 'True' key back to string 'on' if present in triggers
     if raw_data and "triggers" in raw_data and isinstance(raw_data["triggers"], list):
         for item in raw_data["triggers"]:

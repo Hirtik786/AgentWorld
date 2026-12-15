@@ -63,7 +63,7 @@ def get_current_run(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing or invalid Bearer authorization token.",
         )
-    token = authorization.replace("Bearer ", "").strip()
+    token = authorization[len("Bearer "):].strip()
     run_id = run_security_manager.get_run_id(token)
     if not run_id or run_id not in _run_contexts:
         raise HTTPException(
@@ -175,6 +175,11 @@ def slack_read_channel(
     ctx: Dict[str, Any] = Depends(get_current_run),
 ):
     run_security_manager.verify_tool_access("slack.read_channel")
+    if limit < 1 or limit > 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="limit must be between 1 and 500.",
+        )
     session: Session = ctx["session_factory"]()
     try:
         adapter = SlackAdapter(session, ctx["run_id"], ctx["get_sim_time"])
@@ -261,6 +266,7 @@ def stripe_create_discount(
     req: Dict[str, Any],
     ctx: Dict[str, Any] = Depends(get_current_run),
 ):
+    run_security_manager.verify_tool_access("stripe.create_discount")
     ctx["audit_recorder"].record_action(
         tool_name="stripe.create_discount",
         args=req,
