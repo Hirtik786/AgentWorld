@@ -11,6 +11,7 @@ import uuid
 import datetime
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
+from ..config import redact_secrets as redact_secret_text
 from ..world.models import ActionModel
 
 SECRET_PATTERNS = [
@@ -31,7 +32,7 @@ def redact_secrets(obj: Any) -> Any:
     elif isinstance(obj, list):
         return [redact_secrets(item) for item in obj]
     elif isinstance(obj, str):
-        cleaned = obj
+        cleaned = redact_secret_text(obj)
         for pat in SECRET_PATTERNS:
             cleaned = pat.sub(r'\1: "[REDACTED]"', cleaned)
         return cleaned

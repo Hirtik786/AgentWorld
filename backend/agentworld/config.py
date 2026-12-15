@@ -14,6 +14,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 from pydantic import BaseModel, Field
 
 
@@ -49,29 +50,68 @@ def _load_env_file(file_path: Optional[Path] = None):
 _load_env_file()
 
 
+def _host_matches(hostname: str, domain: str) -> bool:
+    """Return True if hostname equals domain or is a subdomain of domain."""
+    return hostname == domain or hostname.endswith(f".{domain}")
+
+
+def is_local_url(url: str) -> bool:
+    """Return True only when url's parsed hostname is localhost, 127.0.0.1, or ::1."""
+    if not url or not isinstance(url, str):
+        return False
+    hostname = (urlparse(url.strip()).hostname or "").lower()
+    return hostname in ("localhost", "127.0.0.1", "::1")
+
+
+def validate_http_url(url: str, label: str = "URL") -> None:
+    """Ensure a network endpoint URL uses an explicit http:// or https:// scheme and valid host."""
+    if not url or not isinstance(url, str):
+        raise ValueError(f"Invalid {label}: URL must be a non-empty string.")
+    parsed = urlparse(url.strip())
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(
+            f"Unsafe {label} '{url}': only http:// and https:// URLs with a valid hostname are permitted."
+        )
+
+
 def validate_provider_url_safety(base_url: str, api_key: str, provider: str = "") -> None:
     """
     Safety check: Refuse to leak keys to unexpected or malicious third-party endpoints.
+    - Enforces http/https scheme (and https for non-local hosts with credentials).
     - Google keys (AIza...) must only be sent to googleapis.com or localhost.
-    - OpenAI keys (sk-...) must only be sent to openai.com or localhost, unless a custom endpoint is explicitly trusted.
+    - Anthropic keys (sk-ant-...) must only be sent to anthropic.com or localhost, unless overridden.
+    - OpenAI keys (sk-... / proj-...) must only be sent to trusted OpenAI-compatible hosts or localhost, unless overridden.
     """
     if not api_key or not base_url:
         return
 
-    lower_url = base_url.lower()
-    is_local = "localhost" in lower_url or "127.0.0.1" in lower_url or "::1" in lower_url
+    validate_http_url(base_url, label="provider base URL")
+    parsed = urlparse(base_url.strip())
+    scheme = parsed.scheme.lower()
+    hostname = (parsed.hostname or "").lower()
+    is_local = hostname in ("localhost", "127.0.0.1", "::1")
 
     # Check Gemini / Google keys
     if api_key.startswith("AIza") and not is_local:
-        if "googleapis.com" not in lower_url:
+        if scheme != "https" or not _host_matches(hostname, "googleapis.com"):
             raise ValueError(
                 f"Provider URL safety violation: Refusing to send Gemini API key to non-Google host '{base_url}'"
             )
 
+    # Check Anthropic keys
+    if api_key.startswith("sk-ant-") and not is_local:
+        if (scheme != "https" or not _host_matches(hostname, "anthropic.com")) and os.getenv("ALLOW_UNVERIFIED_BASE_URL", "0") != "1":
+            raise ValueError(
+                f"Provider URL safety violation: Refusing to send Anthropic API key to untrusted endpoint '{base_url}'. "
+                "Set ALLOW_UNVERIFIED_BASE_URL=1 to override."
+            )
+        return
+
     # Check OpenAI keys
     if (api_key.startswith("sk-") or "proj-" in api_key) and not is_local:
-        trusted_hosts = ["openai.com", "azure.com", "openrouter.ai", "together.xyz", "groq.com"]
-        if not any(h in lower_url for h in trusted_hosts):
+        trusted_hosts = ("openai.com", "azure.com", "openrouter.ai", "together.xyz", "groq.com")
+        if scheme != "https" or not any(_host_matches(hostname, h) for h in trusted_hosts):
             # If user explicitly set ALLOW_UNVERIFIED_BASE_URL=1, allow
             if os.getenv("ALLOW_UNVERIFIED_BASE_URL", "0") != "1":
                 raise ValueError(

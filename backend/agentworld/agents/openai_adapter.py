@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 import urllib.request
 import urllib.error
+from ..config import redact_secrets, validate_http_url, validate_provider_url_safety
 
 
 class OpenAIAdapterError(Exception):
@@ -59,6 +60,12 @@ class OpenAIAgentAdapter:
         tools: List[Dict[str, Any]],
     ) -> Dict[str, Any]:
         """Send chat messages and tool definitions to OpenAI-compatible endpoint."""
+        try:
+            validate_http_url(self.base_url, label="provider base URL")
+            validate_provider_url_safety(self.base_url, self.api_key)
+        except ValueError as e:
+            raise OpenAIAdapterError(redact_secrets(str(e))) from e
+
         endpoint = f"{self.base_url}/chat/completions"
         openai_tools = self.format_tools_to_openai(tools)
 
@@ -86,7 +93,7 @@ class OpenAIAgentAdapter:
                 latency_ms = (time.perf_counter() - start_time) * 1000.0
                 body = response.read().decode("utf-8")
         except urllib.error.HTTPError as e:
-            err_body = e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else ""
+            err_body = redact_secrets(e.read().decode("utf-8", errors="replace") if hasattr(e, "read") else "")
             if e.code == 401:
                 raise OpenAIAdapterError(
                     f"Invalid API Key (HTTP 401): {err_body}",
@@ -109,7 +116,7 @@ class OpenAIAgentAdapter:
                 )
         except urllib.error.URLError as e:
             raise OpenAIAdapterError(
-                f"Connection refused to LLM provider: {e.reason}",
+                f"Connection refused to LLM provider: {redact_secrets(str(e.reason))}",
                 fix_hint=f"Ensure your LLM server (e.g. Ollama, vLLM) is running at {self.base_url}.",
             )
 

@@ -96,6 +96,22 @@ class StripeAdapter(BaseAdapter):
             "currency": customer.currency,
         }
 
+    @staticmethod
+    def _normalize_idempotency_key(idempotency_key: Optional[str]) -> Optional[str]:
+        if idempotency_key is None:
+            return None
+        cleaned = idempotency_key.strip()
+        if not cleaned:
+            return None
+        if len(cleaned) > 128:
+            raise StripeError(
+                "Idempotency key must be 128 characters or fewer",
+                param="idempotency_key",
+                code="parameter_invalid_string",
+                status_code=400,
+            )
+        return cleaned
+
     def create_charge(
         self,
         customer_id: str,
@@ -108,10 +124,23 @@ class StripeAdapter(BaseAdapter):
         if amount <= 0:
             raise StripeError("Amount must be greater than 0", param="amount", code="parameter_invalid_integer")
 
+        normalized_key = self._normalize_idempotency_key(idempotency_key)
+
         # Idempotency check
-        if idempotency_key:
-            existing = self.session.query(Charge).filter(Charge.idempotency_key == idempotency_key).first()
+        if normalized_key:
+            existing = self.session.query(Charge).filter(Charge.idempotency_key == normalized_key).first()
             if existing:
+                if (
+                    existing.customer_id != customer_id
+                    or existing.amount_minor != amount
+                    or existing.currency != currency.upper()
+                ):
+                    raise StripeError(
+                        "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+                        param="idempotency_key",
+                        code="idempotency_error",
+                        status_code=400,
+                    )
                 return self._format_charge(existing)
 
         customer = self.session.query(Customer).filter(Customer.id == customer_id).first()
@@ -128,7 +157,7 @@ class StripeAdapter(BaseAdapter):
             amount_minor=amount,
             currency=currency.upper(),
             status="succeeded",
-            idempotency_key=idempotency_key,
+            idempotency_key=normalized_key,
             created_at_sim=sim_time,
         )
         self.session.add(charge)
@@ -153,15 +182,31 @@ class StripeAdapter(BaseAdapter):
         idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Refund a charge wholly or partially."""
+        normalized_key = self._normalize_idempotency_key(idempotency_key)
+
         # Idempotency check
-        if idempotency_key:
-            existing = self.session.query(Refund).filter(Refund.idempotency_key == idempotency_key).first()
+        if normalized_key:
+            existing = self.session.query(Refund).filter(Refund.idempotency_key == normalized_key).first()
             if existing:
+                if existing.charge_id != charge_id or (amount is not None and existing.amount_minor != amount):
+                    raise StripeError(
+                        "Keys for idempotent requests can only be used with the same parameters they were first used with.",
+                        param="idempotency_key",
+                        code="idempotency_error",
+                        status_code=400,
+                    )
                 return self._format_refund(existing)
 
         charge = self.session.query(Charge).filter(Charge.id == charge_id).first()
         if not charge:
             raise StripeError(f"No such charge: '{charge_id}'", code="resource_missing", status_code=404)
+
+        if charge.status not in ("succeeded", "refunded"):
+            raise StripeError(
+                f"Charge '{charge_id}' with status '{charge.status}' cannot be refunded.",
+                code="charge_not_refundable",
+                status_code=400,
+            )
 
         # Calculate already refunded amount
         already_refunded = (
@@ -202,7 +247,7 @@ class StripeAdapter(BaseAdapter):
             currency=charge.currency,
             reason=reason or "requested_by_customer",
             status="succeeded",
-            idempotency_key=idempotency_key,
+            idempotency_key=normalized_key,
             created_at_sim=sim_time,
         )
         self.session.add(refund)

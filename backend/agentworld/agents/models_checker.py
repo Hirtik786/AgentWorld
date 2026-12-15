@@ -15,7 +15,7 @@ import urllib.request
 import urllib.error
 from typing import Any, Dict, Optional
 
-from agentworld.config import LLMConfig, redact_secrets
+from agentworld.config import LLMConfig, is_local_url, redact_secrets, validate_http_url, validate_provider_url_safety
 
 
 class ModelCheckResult:
@@ -57,7 +57,7 @@ def check_model_support(config: LLMConfig) -> ModelCheckResult:
     Sends a tiny harmless ping request with a function tool definition to test
     latency and tool-calling support.
     """
-    if not config.api_key and "localhost" not in config.base_url and "127.0.0.1" not in config.base_url:
+    if not config.api_key and not is_local_url(config.base_url):
         return ModelCheckResult(
             model=config.model,
             provider=config.provider,
@@ -66,6 +66,20 @@ def check_model_support(config: LLMConfig) -> ModelCheckResult:
             tool_calling_supported=False,
             message="No API key provided in LLM_API_KEY or .env file.",
             fix_hint="Add LLM_API_KEY=your_key in your .env file or environment variables.",
+        )
+
+    try:
+        validate_http_url(config.base_url, label="provider base URL")
+        validate_provider_url_safety(config.base_url, config.api_key, config.provider)
+    except ValueError as e:
+        return ModelCheckResult(
+            model=config.model,
+            provider=config.provider,
+            base_url=config.base_url,
+            status="error",
+            tool_calling_supported=False,
+            message=str(e),
+            fix_hint="Ensure LLM_BASE_URL uses https:// and points to the expected provider host.",
         )
 
     # 1. Native Anthropic Provider Check
