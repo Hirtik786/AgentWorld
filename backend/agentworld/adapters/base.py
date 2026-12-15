@@ -6,6 +6,7 @@ Adapters read and write ONLY the world DB and emit domain events to the Event Bu
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any, Callable, Dict, List, Optional
 from sqlalchemy.orm import Session
 from ..world.models import ActionModel, EventModel
@@ -52,7 +53,7 @@ class BaseAdapter:
             # Fallback persist to events table
             sim_time = self.get_sim_time()
             evt = EventModel(
-                id=f"evt_{sim_time}_{event_type}_{len(payload)}",
+                id=f"evt_{sim_time}_{event_type}_{uuid.uuid4().hex[:8]}",
                 run_id=self.run_id,
                 at_sim_time=sim_time,
                 priority=10,
